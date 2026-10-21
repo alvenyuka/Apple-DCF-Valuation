@@ -33,7 +33,7 @@ jobs:
       # question. This job is the outside opinion.
       #
       # What this job does NOT check, so the badge is not read as more than it
-      # is: the Ratios, Dashboard and Pivots tabs, and the recorded Bear and
+      # is: the Dashboard and Pivots tabs, and the recorded Bear and
       # Bull prices.
       - name: Install dependencies
         run: |
