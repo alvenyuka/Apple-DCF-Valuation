@@ -24,6 +24,7 @@ The duplicate-label and year-header cases are structural. They hold in the Apple
 model today, but the script is documented as working on any workbook with a
 Validation tab, so they are properties to enforce rather than facts to rely on.
 """
+import json
 import os
 import shutil
 import stat
@@ -314,3 +315,41 @@ def test_roic_without_the_tax_adjustment_is_caught(workbook_copy):
     code, out = _run(wb)
     assert code == 1, out
     assert "FAIL  RAT Return on invested capital" in out
+
+
+# --------------------------------------------------------------------------
+# The --json file, which the README test reads
+# --------------------------------------------------------------------------
+
+def test_json_flag_leaves_the_console_report_unchanged(tmp_path):
+    """--json only adds a file. The printed report must not change by a single
+    character, or a reader comparing runs would see a difference that is not there."""
+    plain = subprocess.run([sys.executable, str(SCRIPT)],
+                           capture_output=True, text=True, cwd=REPO)
+    json_file = tmp_path / "valuation.json"
+    with_json = subprocess.run([sys.executable, str(SCRIPT), f"--json={json_file}"],
+                               capture_output=True, text=True, cwd=REPO)
+
+    assert plain.returncode == 0, plain.stdout + plain.stderr
+    assert with_json.returncode == 0, with_json.stdout + with_json.stderr
+    assert with_json.stdout == plain.stdout
+
+    summary = json.loads(json_file.read_text(encoding="utf-8"))
+    assert summary["all_checks_passed"] is True
+    price_line = f"DCF: ${summary['valuation']['price_per_share']:,.2f} a share"
+    assert price_line in plain.stdout
+
+
+def test_json_records_a_failed_run(workbook_copy, tmp_path):
+    """A broken workbook still writes its figures, marked as failed, so the file
+    can never be read as a pass that did not happen."""
+    wb = workbook_copy()
+    _set_number(wb, ROW_TOTAL_REVENUE, 2, 999999)
+    json_file = tmp_path / "valuation.json"
+    result = subprocess.run([sys.executable, str(SCRIPT), str(wb), f"--json={json_file}"],
+                            capture_output=True, text=True, cwd=REPO)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    summary = json.loads(json_file.read_text(encoding="utf-8"))
+    assert summary["all_checks_passed"] is False
+    assert summary["checks"]["failed"] > 0

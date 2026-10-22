@@ -57,11 +57,17 @@ Usage:
 
     python validate_model.py                        # defaults to the Apple model
     python validate_model.py path/to/Model.xlsx
+    python validate_model.py --json                 # also writes outputs/valuation.json
+    python validate_model.py --json=other.json      # ...or to the path given
 
-Exits 0 when every check passes, 1 otherwise, so it can run in CI.
+Exits 0 when every check passes, 1 otherwise, so it can run in CI. The console
+report is the same with or without --json; the JSON file holds the same figures
+unrounded, so a test can compare the README against them.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -72,6 +78,9 @@ except ImportError:  # pragma: no cover
     sys.exit("openpyxl is required: pip install openpyxl")
 
 DEFAULT_MODEL = Path(__file__).parent / "Apple" / "Apple_Financial_Model.xlsx"
+
+# Where --json writes the results when no path is given.
+DEFAULT_JSON = Path(__file__).parent / "outputs" / "valuation.json"
 
 # Money is in millions of USD. The workbook rounds to whole millions, so an exact
 # equality test would fail on rounding alone. One million on figures in the
@@ -861,12 +870,135 @@ def build_dcf_checks(wb):
             "net_cash": net_cash, "equity_value": enterprise_value + net_cash,
             "market_value": price_ref * shares,
             "bear": cell_value(D, "B68"), "bull": cell_value(D, "D68")}
+
+    # ---- the intermediate figures, kept only for the --json file
+    info["cost_of_equity"] = cost_of_equity
+    info["after_tax_cost_of_debt"] = after_tax_cost_of_debt
+    info["debt_weight"] = debt_weight
+    info["shares"] = shares
+    info["valuation_date"] = valuation_date.date().isoformat()
+    info["pv_cash_flows"] = pv_of_cash_flows
+    info["pv_terminal"] = pv_of_terminal
+    info["fcf"] = fcf
+    info["periods"] = periods
+    info["grid_low"] = corner_wacc_up
+    info["grid_high"] = corner_wacc_down
     return checks, info
+
+
+def parse_args(argv):
+    """Read the command line: an optional workbook path and an optional --json flag.
+
+    Returns (workbook path, JSON path or None). "--json" alone writes to
+    outputs/valuation.json; "--json=some/file.json" writes there instead.
+    """
+    workbook = DEFAULT_MODEL
+    json_path = None
+    for arg in argv[1:]:
+        if arg == "--json":
+            json_path = DEFAULT_JSON
+        elif arg.startswith("--json="):
+            json_path = Path(arg[len("--json="):])
+        else:
+            workbook = Path(arg)
+    return workbook, json_path
+
+
+def file_sha256(path):
+    """The SHA-256 of a file, so the JSON names the exact workbook it came from."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        digest.update(handle.read())
+    return digest.hexdigest()
+
+
+def count_result(group):
+    """How many checks in a group passed, out of how many."""
+    passed = 0
+    for check in group:
+        if check.passed:
+            passed += 1
+    return {"passed": passed, "total": len(group)}
+
+
+def advisory_gaps(note_checks):
+    """For each advisory check that flagged, the gap in each year it flagged."""
+    out = []
+    for check in note_checks:
+        gaps = {}
+        for year, expected, actual, _ in check.failures:
+            if expected is not None and actual is not None:
+                gaps[str(year)] = expected - actual
+        out.append({"label": check.label, "gaps": gaps})
+    return out
+
+
+def build_summary(path, years, groups, notes, failed, dcf):
+    """Everything the console report prints, unrounded, as one dictionary for --json.
+
+    Money is in millions of USD, rates are decimals (0.0934 is 9.34%), and the
+    per-share figures are in dollars.
+    """
+    forecast = []
+    for year, fcf, t in zip(FORECAST_YEARS, dcf["fcf"], dcf["periods"]):
+        forecast.append({"year": year, "unlevered_fcf": fcf, "years_from_valuation_date": t})
+
+    return {
+        "model": path.name,
+        "workbook_sha256": file_sha256(path),
+        "units": "USD millions; rates as decimals; per-share figures in USD",
+        "scenario": dcf["scenario"],
+        "historical_years": [str(year) for year in years],
+        "all_checks_passed": failed == 0,
+        "checks": {
+            "accounting_identities": count_result(groups["identities"]),
+            "line_items_traced": count_result(groups["sources"]),
+            "valuation_figures": count_result(groups["valuation"]),
+            "ratios": count_result(groups["ratios"]),
+            "advisory_notes": len(notes),
+            "failed": failed,
+        },
+        "advisory": advisory_gaps(notes),
+        "valuation": {
+            "valuation_date": dcf["valuation_date"],
+            "cost_of_equity": dcf["cost_of_equity"],
+            "after_tax_cost_of_debt": dcf["after_tax_cost_of_debt"],
+            "debt_weight": dcf["debt_weight"],
+            "wacc": dcf["wacc"],
+            "terminal_growth": dcf["g"],
+            "pv_forecast_cash_flows": dcf["pv_cash_flows"],
+            "pv_terminal_value": dcf["pv_terminal"],
+            "enterprise_value": dcf["ev"],
+            "terminal_value_share": dcf["tv_share"],
+            "net_cash": dcf["net_cash"],
+            "equity_value": dcf["equity_value"],
+            "diluted_shares": dcf["shares"],
+            "price_per_share": dcf["price"],
+            "reference_price": dcf["price_ref"],
+            "upside": dcf["price"] / dcf["price_ref"] - 1,
+            "market_value": dcf["market_value"],
+            "market_minus_equity_value": dcf["market_value"] - dcf["equity_value"],
+            "implied_wacc": dcf["implied_wacc"],
+            "sensitivity_low_wacc_up_50bp_g_down_50bp": dcf["grid_low"],
+            "sensitivity_high_wacc_down_50bp_g_up_50bp": dcf["grid_high"],
+            "bear_price_recorded": dcf["bear"],
+            "bull_price_recorded": dcf["bull"],
+        },
+        "forecast": forecast,
+    }
+
+
+def write_json(summary, json_path):
+    """Write the summary to disk, creating the folder if needed."""
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(json_path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(summary, handle, indent=2)
+        handle.write("\n")
 
 
 def main(argv):
     """Load the workbook, run every check group, print the report and return the exit code (0 when all pass)."""
-    path = Path(argv[1]) if len(argv) > 1 else DEFAULT_MODEL
+    path, json_path = parse_args(argv)
     if not path.exists():
         sys.exit(f"workbook not found: {path}")
 
@@ -927,6 +1059,14 @@ def main(argv):
     valuation_failures = sum(1 for c in valuation if not c.passed)
     identity_failures = sum(1 for c in identities if not c.passed)
     source_failures = sum(1 for c in sources if not c.passed)
+
+    # Written before the summary lines, so a failing run still leaves its figures
+    # on disk. The confirmation goes to stderr to keep the console report unchanged.
+    if json_path is not None:
+        groups = {"identities": identities, "sources": sources,
+                  "valuation": valuation, "ratios": ratios}
+        write_json(build_summary(path, years, groups, notes, failed, dcf), json_path)
+        print(f"Wrote {json_path}", file=sys.stderr)
 
     print("-" * 72)
     print(f"{len(identities) - identity_failures} of {len(identities)} accounting "
