@@ -19,7 +19,7 @@ Data: Apple's annual reports (10-K filings) from the US Securities and Exchange 
 
 - The model values Apple at **$139.50 a share** in its Base case, against the market price of $338.40. Bear, Base and Bull are three sets of forecast assumptions (cautious, central and optimistic) that one cell switches between. The Bear and Bull cases give $75.86 and $265.54. Even the Bull case is below the market price.
 - The market price only works if investors accept a return of about **5.30% a year** on Apple's forecast cash flows. The model itself discounts those cash flows (shrinks later cash to today's value) at 9.34%, its WACC, the blended return that shareholders and lenders require. The 5.30% comes from a "reverse" calculation: instead of asking what the shares are worth, it asks what discount rate makes the same cash flows worth $338.40.
-- The validator re-derived every check it runs and all of them matched, apart from one explained difference (see Limits). It exits cleanly, and the test suite passes (20 tests).
+- The validator re-derived every check it runs and all of them matched, apart from one explained difference (see Limits). It exits cleanly, and the test suite passes (27 tests).
 
 | Apple, Base case | Value |
 |---|---:|
@@ -38,7 +38,7 @@ Data: Apple's annual reports (10-K filings) from the US Securities and Exchange 
 | Valuation figures rebuilt from the forecast statements and inputs | 23 of 23 |
 | Ratios rebuilt from the traced line items, every year | 19 of 19 |
 
-The figures above are printed by `python validate_model.py`. The terminal value is the value placed on all cash flows after the forecast ends, so with 83% of the value resting on it, the discount rate matters more than any single forecast year.
+The figures above are printed by `python validate_model.py`, and `python validate_model.py --json` also writes them, unrounded, to [`outputs/valuation.json`](outputs/valuation.json). The terminal value is the value placed on all cash flows after the forecast ends, so with 83% of the value resting on it, the discount rate matters more than any single forecast year.
 
 ## How I built it
 
@@ -49,7 +49,8 @@ The figures above are printed by `python validate_model.py`. The terminal value 
 5. **Show the range.** The DCF sheet also has two sensitivity grids (value per share as the discount rate and growth change) and a football field, a table that sets the DCF range beside multiples-based values, the 52-week price range and analyst targets.
 6. **Solve the reverse DCF.** `validate_model.py` finds the discount rate at which the same cash flows give $338.40. That is the 5.30% above.
 7. **Write the validator.** `validate_model.py` reads the workbook's saved values and recomputes outside Excel. It does four things. It re-adds every **accounting identity**, a rule that must always hold (for example assets equal liabilities plus equity, or gross profit equals revenue minus cost of sales). It checks that each line on the Validation tab matches the statement cell it was copied from. It rebuilds the valuation. It rebuilds the ratios from the traced line items.
-8. **Test the validator by breaking the model.** `tests/test_validate_model.py` holds 20 tests. 14 of them are **fault-injection tests**: each copies the workbook, damages one thing (a total that no longer adds up, a terminal value discounted one year too many, a cash flow reading the wrong year's balance sheet, a ratio on the wrong denominator and so on) and asserts that the validator fails (one of the 14 deletes the Validation tab). A checker that has only ever seen a correct file proves little, so this shows it can catch errors. The other 6 check the clean run, a rounding difference that must still pass, and a missing file.
+8. **Test the validator by breaking the model.** `tests/test_validate_model.py` holds 22 tests. 15 of them are **fault-injection tests**: each copies the workbook, damages one thing (a total that no longer adds up, a terminal value discounted one year too many, a cash flow reading the wrong year's balance sheet, a ratio on the wrong denominator and so on) and asserts that the validator fails (one of the 15 deletes the Validation tab). A checker that has only ever seen a correct file proves little, so this shows it can catch errors. The other 7 check the clean run, a rounding difference that must still pass, a missing file, and that `--json` leaves the printed report unchanged.
+9. **Test this page against the validator.** `tests/test_readme_numbers.py` (5 tests) runs the validator with `--json`, formats each figure at the precision this page and `Apple/README.md` print it, and fails if either page shows anything else. It also checks that `outputs/valuation.json` matches a fresh run and that the test count stated here is the real one.
 
 ![DCF sheet showing the free cash flow build, discounting and valuation summary](images/apple_dcf.png)
 
@@ -89,8 +90,9 @@ Needs Python 3 with `openpyxl` (and `pytest` for the tests), as listed in `requi
 
 ```bash
 pip install -r requirements.txt
-python validate_model.py    # rebuilds the checks and prints the results above
-python -m pytest            # 20 tests; takes a few minutes
+python validate_model.py         # rebuilds the checks and prints the results above
+python validate_model.py --json  # the same, and writes outputs/valuation.json
+python -m pytest                 # 27 tests; takes a few minutes
 ```
 
 ## Project structure
@@ -100,7 +102,8 @@ Apple/Apple_Financial_Model.xlsx   the model: assumptions, statements, ratios, D
 Apple/Source_filings/              the 10-K and quarterly statement PDFs behind the historicals
 Apple/README.md                    tabs and key assumptions of the model
 validate_model.py                  the independent validator
-tests/                             fault-injection tests and the xlsx editing helper
+outputs/valuation.json             every figure the validator reports, unrounded (written by --json)
+tests/                             fault-injection tests, the README-figure test and the xlsx editing helper
 images/                            screenshots of the model
 docs/METHODOLOGY.md                full method and review history
 ```
