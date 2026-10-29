@@ -3,7 +3,7 @@
 An Excel model that estimates what Apple's shares are worth from its own annual reports, plus a Python program that checks the workbook's arithmetic from outside Excel.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![models validated](https://github.com/alvenyuka/Financial-Analyst/actions/workflows/ci.yml/badge.svg)](https://github.com/alvenyuka/Financial-Analyst/actions/workflows/ci.yml)
+[![models validated](https://github.com/alvenyuka/Apple-DCF-Valuation/actions/workflows/ci.yml/badge.svg)](https://github.com/alvenyuka/Apple-DCF-Valuation/actions/workflows/ci.yml)
 
 ![Table of valuation ranges per share by method. The main DCF runs from $123.00 to $161.64 with a mid-point of $139.50, against a current share price of $338.40](images/apple_football_field.png)
 
