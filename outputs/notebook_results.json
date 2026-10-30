@@ -1,0 +1,55 @@
+{
+  "notebook": "notebooks/01_Guided_Model_Walkthrough.ipynb",
+  "workbook_sha256": "c32ada2e33b07bc9c476a1509e3ff9453f48a3052477dddfc7cc1d89ff9ea43d",
+  "checks": {
+    "accounting_identities": {
+      "passed": 20,
+      "total": 20
+    },
+    "line_items_traced": {
+      "passed": 56,
+      "total": 56
+    },
+    "valuation_figures": {
+      "passed": 23,
+      "total": 23
+    },
+    "ratios": {
+      "passed": 19,
+      "total": 19
+    }
+  },
+  "valuation": {
+    "cost_of_equity": 0.1,
+    "after_tax_cost_of_debt": 0.034,
+    "debt_weight": 0.1,
+    "wacc": 0.09340000000000001,
+    "terminal_growth": 0.025,
+    "pv_forecast_cash_flows": 349440.69329910935,
+    "pv_terminal_value": 1702253.0186026585,
+    "enterprise_value": 2051693.7119017679,
+    "terminal_value_share": 0.8296818422398908,
+    "net_cash": 41444.78754921656,
+    "equity_value": 2093138.4994509844,
+    "diluted_shares": 15004.7,
+    "price_per_share": 139.49885698820933,
+    "reference_price": 338.4,
+    "upside": -0.5877693351412254,
+    "market_value": 5077590.4799999995,
+    "market_minus_equity_value": 2984451.980549015,
+    "implied_wacc": 0.05298199988611249,
+    "sensitivity_low_wacc_up_50bp_g_down_50bp": 122.9955335396487,
+    "sensitivity_high_wacc_down_50bp_g_up_50bp": 161.63664007836445,
+    "bear_price_recorded": 75.86,
+    "bull_price_recorded": 265.54
+  },
+  "unlevered_fcf": {
+    "FY2026E": 140092.788734331,
+    "FY2027E": 130584.77146796676,
+    "FY2028E": 139150.12057514448,
+    "FY2029E": 148534.13523634578
+  },
+  "notebook_only": {
+    "baseline_no_growth_price": 95.94118370038741
+  }
+}
