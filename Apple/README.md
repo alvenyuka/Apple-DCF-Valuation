@@ -37,8 +37,10 @@ Cash flows are discounted from the 28 Sep 2026 valuation date to each fiscal yea
 2026, before the valuation date, so its cash flow is not discounted and its cash is in FY26E net cash. The
 terminal value is the Gordon value at the FY2029 year-end, 3.0 years out, and makes up 83% of enterprise
 value. The WACC × growth grid is centred on the active scenario, so its centre cell equals the
-headline price. The football field compares the DCF with discounted P/E and EV/EBITDA ranges, the 52-week
-closing range and the analyst range (44 analysts, $215 to $405, stockanalysis.com, 29 Sep 2026).
+headline price. The football field compares the DCF with discounted P/E and EV/EBITDA ranges (Apple's own
+trailing multiples at the last three fiscal year-ends, 34-38x and 25-29x, stockanalysis.com, fetched
+2026-11-07), the 52-week closing range and the analyst range (44 analysts, $215 to $405, stockanalysis.com,
+29 Sep 2026).
 
 Key Base assumptions and their basis:
 
