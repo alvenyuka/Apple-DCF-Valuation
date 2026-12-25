@@ -11,15 +11,17 @@ Apple's shares are valued here in an Excel workbook built from the company's own
 
 Someone deciding whether a share price is reasonable (an investor, or a credit committee lending to the company) needs a value they can defend and the assumptions behind it. A spreadsheet that reports "all checks pass" is no proof on its own: the tick is computed by the same formulas it is meant to check. A wrong formula shows a tick just as confidently as a right one.
 
-So this project does two things. It builds a model of Apple, and it checks that model with a separate Python program that does not rely on the workbook's own formulas. The question it answers: **what are Apple's shares worth on its own filings, and what would have to be true for the market price to be right?**
+So I built a model of Apple and a separate Python program that checks it without using the workbook's formulas. Between them they answer three questions an investor would ask.
 
 Data: Apple's annual reports (10-K filings) from the US Securities and Exchange Commission, fiscal 2021 to 2025, plus Apple investor-relations press releases for sales by segment. The market price is $338.40, the close on 28 Sep 2026.
 
-## Results
+## The questions and what I found
 
-- The model values Apple at **$139.50 a share** in its Base case, against the market price of $338.40. Bear, Base and Bull are three sets of forecast assumptions (cautious, central and optimistic) that one cell switches between. The Bear and Bull cases give $75.86 and $265.54. Even the Bull case is below the market price.
-- The market price only works if investors accept a return of about **5.30% a year** on Apple's forecast cash flows. The model itself discounts those cash flows (shrinks later cash to today's value) at 9.34%, its WACC, the blended return that shareholders and lenders require. The 5.30% comes from a "reverse" calculation: instead of asking what the shares are worth, it asks what discount rate makes the same cash flows worth $338.40.
-- The validator re-derived every check it runs and all of them matched, apart from one explained difference (see Limits). It exits cleanly, and the test suite passes (27 tests).
+**1. What are Apple's shares worth on its filings and my forecast assumptions?** **$139.50 a share** in the Base case, against the market price of $338.40. Bear, Base and Bull are three sets of forecast assumptions (cautious, central and optimistic) that one cell switches between. The Bear and Bull cases give $75.86 and $265.54, so even the Bull case is below the market price. Steps 1 to 5.
+
+**2. What would have to be true for the market price to be right?** Investors would have to accept a return of about **5.30% a year** on Apple's forecast cash flows. The model itself discounts those cash flows (shrinks later cash to today's value) at 9.34%, its WACC, the blended return that shareholders and lenders require. The 5.30% comes from a "reverse" calculation: instead of asking what the shares are worth, it asks what discount rate makes the same cash flows worth $338.40. Step 6.
+
+**3. Is the workbook's arithmetic right?** For the Base case, yes. The validator re-derived every check it runs and all of them matched, apart from one explained difference, and the test suite passes (27 tests), including tests that break the workbook on purpose to prove the validator notices. It checks arithmetic and transcription, not judgement: the Bear and Bull values, the tornado chart and the growth grid are not re-derived, and the assumptions are mine (Limits). Steps 7 to 9.
 
 | Apple, Base case | Value |
 |---|---:|
@@ -41,6 +43,8 @@ Data: Apple's annual reports (10-K filings) from the US Securities and Exchange 
 The figures above are printed by `python validate_model.py`, and `python validate_model.py --json` also writes them, unrounded, to [`outputs/valuation.json`](outputs/valuation.json). The terminal value is the value placed on all cash flows after the forecast ends, so with 83% of the value resting on it, the discount rate matters more than any single forecast year.
 
 ## How I built it
+
+The notebook `notebooks/01_Guided_Model_Walkthrough.ipynb` follows the same steps with every output shown: [open it in nbviewer](https://nbviewer.org/github/alvenyuka/Apple-DCF-Valuation/blob/main/notebooks/01_Guided_Model_Walkthrough.ipynb).
 
 1. **Copy the historical statements from the filings.** The workbook, `Apple/Apple_Financial_Model.xlsx`, holds three statements for fiscal 2021 to 2025: the **income statement** (sales and profit over a year), the **balance sheet** (what Apple owns and owes on one day) and the **cash flow statement** (where cash came from and went). Each historical line cites the 10-K page it came from. `Apple/Source_filings/` holds the fiscal 2025 10-K and the fourth-quarter statements for fiscal 2023, 2024 and 2025 (plus the fiscal 2026 first-quarter statements, unused). Fiscal 2021 and 2022 come from the filings listed on Apple's investor relations page, which are not in that folder.
 2. **Put every assumption on one sheet.** The Assumptions sheet holds the forecast drivers (segment growth, margins, working-capital days, capital returns, the cost-of-capital inputs). Inputs are blue, calculations black. One cell, `B62`, switches the whole model between the three cases.

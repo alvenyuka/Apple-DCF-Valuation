@@ -180,7 +180,13 @@ def read_rows(ws, first_col=2, n_years=5):
         if label in rows:
             duplicates.append((label, where[label], r))
             continue
-        rows[label] = [v if isinstance(v, (int, float)) else None for v in values]
+        numeric_values = []
+        for v in values:
+            if isinstance(v, (int, float)):
+                numeric_values.append(v)
+            else:
+                numeric_values.append(None)
+        rows[label] = numeric_values
         where[label] = r
 
     if duplicates:
