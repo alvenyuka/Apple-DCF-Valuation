@@ -11,17 +11,17 @@ Apple's shares are valued here in an Excel workbook built from the company's own
 
 Someone deciding whether a share price is reasonable (an investor, or a credit committee lending to the company) needs a value they can defend and the assumptions behind it. A spreadsheet that reports "all checks pass" is no proof on its own: the tick is computed by the same formulas it is meant to check. A wrong formula shows a tick just as confidently as a right one.
 
-So my goal was to do two things: build a model of Apple, and check that model with a separate Python program that does not rely on the workbook's own formulas. The model and the checker answer the three questions below, each pointing to the step in "How I built it" that produces it.
+So I built a model of Apple and a separate Python program that checks it without using the workbook's formulas. Between them they answer three questions an investor would ask.
 
 Data: Apple's annual reports (10-K filings) from the US Securities and Exchange Commission, fiscal 2021 to 2025, plus Apple investor-relations press releases for sales by segment. The market price is $338.40, the close on 28 Sep 2026.
 
 ## The questions and what I found
 
-**1. What are Apple's shares worth on its own filings?** **$139.50 a share** in the Base case, against the market price of $338.40. Bear, Base and Bull are three sets of forecast assumptions (cautious, central and optimistic) that one cell switches between. The Bear and Bull cases give $75.86 and $265.54, so even the Bull case is below the market price. Steps 1 to 5.
+**1. What are Apple's shares worth on its filings and my forecast assumptions?** **$139.50 a share** in the Base case, against the market price of $338.40. Bear, Base and Bull are three sets of forecast assumptions (cautious, central and optimistic) that one cell switches between. The Bear and Bull cases give $75.86 and $265.54, so even the Bull case is below the market price. Steps 1 to 5.
 
 **2. What would have to be true for the market price to be right?** Investors would have to accept a return of about **5.30% a year** on Apple's forecast cash flows. The model itself discounts those cash flows (shrinks later cash to today's value) at 9.34%, its WACC, the blended return that shareholders and lenders require. The 5.30% comes from a "reverse" calculation: instead of asking what the shares are worth, it asks what discount rate makes the same cash flows worth $338.40. Step 6.
 
-**3. Can the workbook's numbers be trusted?** The validator re-derived every check it runs and all of them matched, apart from one explained difference (see Limits). It exits cleanly, and the test suite passes (27 tests), including tests that break the workbook on purpose to prove the validator notices. Steps 7 to 9.
+**3. Is the workbook's arithmetic right?** For the Base case, yes. The validator re-derived every check it runs and all of them matched, apart from one explained difference, and the test suite passes (27 tests), including tests that break the workbook on purpose to prove the validator notices. It checks arithmetic and transcription, not judgement: the Bear and Bull values, the tornado chart and the growth grid are not re-derived, and the assumptions are mine (Limits). Steps 7 to 9.
 
 | Apple, Base case | Value |
 |---|---:|
