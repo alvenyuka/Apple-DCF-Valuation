@@ -47,8 +47,8 @@ The figures above are printed by `python validate_model.py`, and `python validat
 Each line is a decision I made, the option I turned down, and why.
 
 - **A separate Python validator, not the workbook's own check tab.** A tick computed by the formulas it checks proves nothing, so `validate_model.py` recomputes from the saved values outside Excel.
-- **No balancing plug.** The balance sheet balances only because the three statements agree, so an error shows up instead of being absorbed.
-- **A reverse DCF beside the DCF, not one value alone.** Solving for the discount rate the market price implies shows how demanding that price is, whatever my own inputs.
+- **Stated drivers and a minimum-cash rule, not a balance-sheet line forced to balance.** A review found long-term securities acting as a plug, so the balance check could not fail. With the plug gone, an error shows up instead of being absorbed.
+- **A reverse DCF beside the DCF, not one value alone.** It solves for the discount rate at which my cash-flow forecast gives the market price, which shows how demanding that price is without relying on my own discount rate.
 - **Tests that break the model, not only tests on a correct one.** My first validator passed a model whose statements were all ones, so each fault-injection test damages one thing and checks it is caught.
 - **Cached values edited inside the file, not saved through openpyxl.** Saving through openpyxl throws away every stored formula result, and the tests would fail for the wrong reason.
 
