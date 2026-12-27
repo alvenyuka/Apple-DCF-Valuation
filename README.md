@@ -42,6 +42,16 @@ Data: Apple's annual reports (10-K filings) from the US Securities and Exchange 
 
 The figures above are printed by `python validate_model.py`, and `python validate_model.py --json` also writes them, unrounded, to [`outputs/valuation.json`](outputs/valuation.json). The terminal value is the value placed on all cash flows after the forecast ends, so with 83% of the value resting on it, the discount rate matters more than any single forecast year.
 
+## Choices I made
+
+Each line is a decision I made, the option I turned down, and why.
+
+- **A separate Python validator, not the workbook's own check tab.** A tick computed by the formulas it checks proves nothing, so `validate_model.py` recomputes from the saved values outside Excel.
+- **No balancing plug.** The balance sheet balances only because the three statements agree, so an error shows up instead of being absorbed.
+- **A reverse DCF beside the DCF, not one value alone.** Solving for the discount rate the market price implies shows how demanding that price is, whatever my own inputs.
+- **Tests that break the model, not only tests on a correct one.** My first validator passed a model whose statements were all ones, so each fault-injection test damages one thing and checks it is caught.
+- **Cached values edited inside the file, not saved through openpyxl.** Saving through openpyxl throws away every stored formula result, and the tests would fail for the wrong reason.
+
 ## How I built it
 
 The notebook `notebooks/01_Guided_Model_Walkthrough.ipynb` follows the same steps with every output shown: [open it in nbviewer](https://nbviewer.org/github/alvenyuka/Apple-DCF-Valuation/blob/main/notebooks/01_Guided_Model_Walkthrough.ipynb).
