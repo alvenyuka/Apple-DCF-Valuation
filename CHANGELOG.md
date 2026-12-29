@@ -5,6 +5,18 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a new check or document is a minor
 version, a change to a published figure or to how a figure is calculated is a major one.
 
+## [Unreleased]
+
+### Changed
+
+- `README.md` is a short plain-English front page. The previous README is now `docs/TECHNICAL_NOTES.md`.
+- The guided notebook is shorter: 150 cells instead of 207. No figure changes.
+
+### Fixed
+
+- The notebook had last been run before the workbook was updated. It is re-run on the current workbook, and
+  `outputs/notebook_results.json` now carries that workbook's fingerprint.
+
 ## [1.0.0] - 2026-10-22
 
 The first tagged release. It records the Apple model and its validator as published, and adds a

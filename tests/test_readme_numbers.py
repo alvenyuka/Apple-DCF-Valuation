@@ -21,7 +21,8 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "validate_model.py"
 COMMITTED_JSON = REPO / "outputs" / "valuation.json"
-README = REPO / "README.md"
+# The full write-up; the short README.md is checked by the last test
+README = REPO / "docs" / "TECHNICAL_NOTES.md"
 MODEL_README = REPO / "Apple" / "README.md"
 TESTS_DIR = REPO / "tests"
 
@@ -171,3 +172,37 @@ def test_readme_states_the_test_count():
     text = read_text(README)
     assert f"the test suite passes ({total} tests)" in text, f"expected '({total} tests)' in README.md"
     assert f"# {total} tests;" in text, f"expected '# {total} tests;' in the How to run block"
+
+
+def test_every_number_on_the_front_page_is_in_the_technical_notes():
+    # README.md is the short version. Its numbers must all appear in the notes,
+    # which the other tests check against the results files.
+    pattern = re.compile(r"\d[\d,]*(?:\.\d+)?")
+    front_page = (REPO / "README.md").read_text(encoding="utf-8")
+    notes = (REPO / "docs" / "TECHNICAL_NOTES.md").read_text(encoding="utf-8")
+    front_page = re.sub(r"\]\([^)]*\)", "]", front_page)
+    front_page = re.sub(r"(?m)^\s*\d+\. ", "", front_page)
+    in_notes = set()
+    for number in pattern.findall(notes):
+        in_notes.add(number.rstrip(","))
+    missing = []
+    for number in pattern.findall(front_page):
+        if number.rstrip(",") not in in_notes:
+            missing.append(number)
+    assert not missing, f"README.md has numbers the technical notes do not: {missing}"
+
+    # The headline sentences are tied to the results themselves
+    # (outputs/valuation.json is itself checked against a fresh run above)
+    v = json.loads(COMMITTED_JSON.read_text(encoding="utf-8"))["valuation"]
+    headlines = [
+        f"**{dollars(v['price_per_share'])}** with my main assumptions",
+        f"the market price was {dollars(v['reference_price'])}",
+        f"cautious case gives {dollars(v['bear_price_recorded'])} and my optimistic case gives "
+        f"{dollars(v['bull_price_recorded'])}",
+        f"about {percent_2dp(v['implied_wacc'])} a year",
+        f"My model asks for {percent_2dp(v['wacc'])}",
+        f"{percent_0dp(v['terminal_value_share'])} of the value comes from the years after",
+    ]
+    flat = " ".join(front_page.split())
+    for sentence in headlines:
+        assert sentence in flat, f"README.md does not say: {sentence}"
