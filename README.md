@@ -36,9 +36,9 @@ The [notebook](https://nbviewer.org/github/alvenyuka/Apple-DCF-Valuation/blob/ma
 
 ## Choices I made
 
-- I check the workbook with a separate Python program. Excel can mark a wrong formula as correct, because it uses the same formulas to check itself.
-- There are three cases. Nobody knows the future, so a range is more useful than one number.
-- My first checker passed a workbook where I had replaced the statement figures with 1s. Since then I break the model on purpose to test the checker too.
+- **I check the workbook with a separate Python program instead of Excel's own tick marks.** Excel can mark a wrong formula as correct, because it uses the same formulas to check itself.
+- **I show three cases rather than one answer.** Nobody knows the future, so a range is more useful.
+- **I do not trust a clean pass until I have broken the model on purpose.** My first checker passed a workbook where I had replaced the statement figures with 1s.
 
 ## Limits
 
