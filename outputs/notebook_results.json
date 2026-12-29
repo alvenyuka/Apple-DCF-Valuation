@@ -1,6 +1,6 @@
 {
   "notebook": "notebooks/01_Guided_Model_Walkthrough.ipynb",
-  "workbook_sha256": "c32ada2e33b07bc9c476a1509e3ff9453f48a3052477dddfc7cc1d89ff9ea43d",
+  "workbook_sha256": "85e36782bbe4d4724c7c98bdea73b17a3f54d6e49fefa0696ceaa97194000de9",
   "checks": {
     "accounting_identities": {
       "passed": 20,
