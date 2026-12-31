@@ -1,68 +1,23 @@
-"""Independently re-derive every accounting identity in a model workbook.
+"""Rebuild the workbook's totals, ratios and valuation in Python and compare.
 
-The workbook already has a Validation tab that prints "ALL CHECKS PASS". This
-script exists because that tick mark is produced by the same spreadsheet whose
-correctness is in question. A formula that is wrong reports a tick just as
-confidently as one that is right, so a reader has no way to distinguish the two
-without recomputing the arithmetic outside the file.
+The workbook has its own Validation tab, but its ticks come from the formulas
+they are meant to check. This script reads the saved numbers and does the sums
+again. It checks:
 
-This does that. It adds the raw line items up in Python and compares the result
-against the totals the workbook reports. Nothing here reads a cell whose value
-is a checkmark.
+* every subtotal on the three statements, and that assets = liabilities + equity
+* that cash carries over from one year and one statement to the next
+* that each line on the Validation tab matches the statement it was copied from
+* the 19 ratios, and the valuation from cash flow to value per share
 
-Scope, stated up front because an earlier version of this file overstated it.
-The line items live on the Validation tab, which is a second transcription of
-the statements rather than the statements themselves. Re-deriving the identities
-there proves the transcription is internally consistent and proves nothing about
-`IS`, `BS` or `CFS`. That gap was real: with every numeric cell on the IS and BS
-replaced by the number 1, this script still printed "19 of 19 ... matched" and
-exited 0. The transcription checks added below close it, by reading the source
-sheets directly and comparing them to the Validation tab, row by row and year by
-year. Both families must pass for the run to succeed.
+It does not read Apple's filings (check_filings.py does), the Dashboard and
+Pivots tabs, or the two side tools on the DCF tab. The Bear and Bull prices are printed as Excel saved them.
 
-The valuation is checked too, without reusing the workbook's own cell choices:
-the change in working capital is rebuilt from the balance-sheet lines and compared
-with the cash flow statement; the forecast balance sheet is re-added from its
-components; and the DCF is rebuilt from the valuation date (Assumptions!B60) and
-the fiscal year-end dates, so a cash flow from a year that ended before the
-valuation date is excluded and its cash is counted in net cash instead. WACC,
-free cash flow, present values, terminal value, enterprise and equity value, the
-per-share price, the sensitivity grid and the discounted multiples are all
-re-derived. Still out of scope: the `Ratios`, `Dashboard` and `Pivots` tabs, and
-the Bear and Bull prices, which are recorded with each scenario active and printed
-as recorded rather than re-derived.
-
-What it checks:
-
-* **Income statement**, down the page. Revenue from its two segments, cost of
-  sales from its two segments, then gross profit, operating income, pre-tax
-  income and net income, each from the line above it.
-* **Balance sheet**, both sides, ending with the identity everything rests on:
-  assets minus liabilities minus equity is zero.
-* **Cash flow statement**, including the two ties that are easy to assert and
-  easy to get wrong: net change in cash equals the three sections added up, and
-  ending cash equals beginning cash plus that change.
-* **Cross-statement ties**, which is where a three-statement model usually breaks.
-  The cash flow statement's ending cash has to equal the balance sheet's cash for
-  the same year, and it has to equal the next year's beginning cash. A model can
-  satisfy every within-statement check and still fail these.
-* **Transcription**, one check per Validation row, five years each: the figure on
-  the Validation tab against the cell or cells it was copied from on `IS`, `BS`
-  or `CFS`. The source cells are read out of the Validation tab's own column G
-  formulas, so the mapping comes from the workbook and the comparison is done
-  here. Without this, every identity above could pass on a workbook whose
-  statements had been emptied.
-
-Usage:
-
-    python validate_model.py                        # defaults to the Apple model
+    python validate_model.py                    # the Apple workbook
     python validate_model.py path/to/Model.xlsx
-    python validate_model.py --json                 # also writes outputs/valuation.json
-    python validate_model.py --json=other.json      # ...or to the path given
+    python validate_model.py --json             # also writes outputs/valuation.json
+    python validate_model.py --json=other.json
 
-Exits 0 when every check passes, 1 otherwise, so it can run in CI. The console
-report is the same with or without --json; the JSON file holds the same figures
-unrounded, so a test can compare the README against them.
+Exits 0 when every check passes, 1 otherwise.
 """
 from __future__ import annotations
 
@@ -130,13 +85,9 @@ class Check:
         self.expected = expected
         self.actual = actual
         self.years = years
-        #: Context a reader needs to interpret a failure, printed alongside it.
-        #: A check that fails without explanation invites the reader to assume
-        #: either "broken model" or "ignore it", and one of those is wrong.
+        # Printed under a failed check
         self.note = note
-        #: An advisory check is reported but does not fail the run. It compares
-        #: two figures whose equality depends on a presentation choice rather
-        #: than on arithmetic, so a difference is a question, not a defect.
+        # An advisory check is printed but does not fail the run
         self.advisory = advisory
 
     @property
@@ -395,8 +346,7 @@ def cross_statement_checks(rows, years):
         ),
         advisory=True)
 
-    # This year's beginning cash is last year's ending cash. A break here means
-    # the statements are not actually linked, only arranged to look like they are.
+    # This year's opening cash should be last year's closing cash.
     # There is one fewer pair than there are years, so the labels are built by hand.
     year_pairs = []
     for i in range(len(years) - 1):
@@ -566,9 +516,7 @@ def growth_rates(values):
 def build_ratio_checks(wb_values, rows, years):
     """The Ratios tab, rebuilt from the Validation-tab line items rather than read from its formulas.
 
-    The line items are the ones already traced to the filings (the SRC checks), so a
-    ratio that passes here rests on the 10-K figures, not on whichever statement cell
-    the Ratios formula happens to point at. Growth rates start in the second year.
+    The line items are the ones the SRC checks compare with the statement sheets. Growth rates start in the second year.
     """
     ratios_sheet = wb_values["Ratios"]
     tax_rate = wb_values["Assumptions"][WACC_TAX_RATE].value
@@ -1014,8 +962,7 @@ def main(argv):
 
     ws = wb["Validation"]
 
-    # Verified, not assumed: same years across all three statements, and no
-    # duplicate row label that a check could silently bind to the wrong row.
+    # The statements must cover the same years, with no repeated row name
     years = check_year_headers(ws, find_section_headers(ws))
     rows = read_rows(ws)
 
@@ -1025,9 +972,8 @@ def main(argv):
     links = read_source_links(wb_formulas["Validation"])
     if not links:
         sys.exit(
-            "No source links found in the Validation tab's column G. Without them "
-            "this script can only check the transcription against itself, which is "
-            "the failure mode it exists to avoid. Refusing to report a pass."
+            "No source links found in column G of the Validation tab, so its figures "
+            "cannot be compared with the statements."
         )
 
     print(f"Model:  {path.name}")
@@ -1097,13 +1043,12 @@ def main(argv):
         print(f"{len(notes)} advisory check(s) flagged above: explained presentation "
               f"differences, not arithmetic. See the note under each.")
     if failed:
-        print(f"{failed} FAILED. These are arithmetic, and the workbook's own "
-              f"Validation tab reports a tick for them anyway.")
+        print(f"{failed} FAILED. See the FAIL lines above.")
         return 1
     print("Every total was recomputed outside the spreadsheet and agrees, every line "
           "item traces to the statement it came from, and the valuation rebuilds.")
-    print("Not covered: the Dashboard and Pivots tabs; the Bear and Bull prices are "
-          "printed as recorded.")
+    print("Not covered: the Dashboard and Pivots tabs, and the tornado chart and growth-by-margin "
+          "grid on the DCF tab. The Bear and Bull prices are printed as recorded.")
     return 0
 
 

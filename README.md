@@ -1,69 +1,73 @@
-# Apple Valuation Model
+# Is Apple Worth Its Share Price?
 
-This is an Excel model that estimates what one Apple share is worth, built from the company's annual reports. A separate Python program checks my arithmetic.
+One Apple share cost $338.40 on 28 September 2026. I built an Excel model from Apple's annual reports to see what the business behind it might be worth.
 
 [![models validated](https://github.com/alvenyuka/Apple-DCF-Valuation/actions/workflows/ci.yml/badge.svg)](https://github.com/alvenyuka/Apple-DCF-Valuation/actions/workflows/ci.yml)
 
-![Table of Apple share values by method: my main estimate is $139.50, against a market price of $338.40](images/apple_football_field.png)
+![Bar chart of my value per share, as built and after two fixes, scaled by Apple's 2026 cash or profit. Cautious case: $75.86, $71.28, $86.42. Main case: $139.50, $146.47, $182.23. Hopeful case: $265.54, $291.34, $362.11. The market price is $338.40.](images/value_vs_price.png)
 
-## The problem
+**My main estimate is $139.50.** After fixing two weaknesses I found in it, that becomes $146.47 to $182.23, still about half the market price. Only my hopeful case gets past $338.40, and only after the fixes and on the kinder of two ways to apply them.
 
-A share price tells you what people are paying today. It does not tell you whether that is a fair price. One way to judge is to estimate the cash a company will earn in future and ask what that cash is worth now. This is called a discounted cash flow, or DCF.
+The model is in [Excel](Apple/Apple_Financial_Model.xlsx), and the [notebook](https://nbviewer.org/github/alvenyuka/Apple-DCF-Valuation/blob/main/notebooks/01_Guided_Model_Walkthrough.ipynb) rebuilds and tests it in Python.
 
-A valuation spreadsheet also has many linked formulas, and one wrong cell can change the answer without anyone noticing. So I wanted an independent check on my own work.
+## What a buyer has to believe
 
-## What I found
+A share is worth the cash the company will earn for its owners, counted for less the longer they wait. That is a discounted cash flow, or DCF. Working backwards from $338.40, and keeping the rest of my main case fixed, it takes one of these, or a bit of both:
 
-**1. What is a share worth?** **$139.50** with my main assumptions. On 28 Sep 2026 the market price was $338.40. The table above also shows quicker methods that compare the price with Apple's profits. They land closer to the market, but partly because they use the prices investors already paid for Apple's profits in the past. So they are not independent proof that the market is right.
+- **Buyers accept a low return.** On my cash forecast they would earn 5.30% a year, or 5.52% to 6.25% after my fixes. I ask for 9.34%, because shares are riskier than government bonds, which I put at 4.5%.
+- **Or cash grows very fast.** It would need to rise 14% to 17% a year for ten years after 2029, before slowing to 2.5%. Apple's operating profit grew 5.1% a year from 2021 to 2025, then 18.8% in 2026.
 
-**2. What if I am too careful, or too hopeful?** My cautious case gives $75.86 and my optimistic case gives $265.54. Even the optimistic one is below the market price.
+I would not call the price wrong. Buyers may see Apple as safe enough to accept less.
 
-**3. So what are buyers expecting?** At $338.40, a buyer would earn about 5.30% a year if my cash forecast came true. My model asks for 9.34%. Either buyers accept a lower return, or they expect Apple to earn more than I do.
+## I marked my own forecast
 
-**4. Is the arithmetic right?** For the main case, yes. The Python program rebuilt 23 valuation figures and all of them matched the workbook. It checks the maths, not my opinion about the future.
+Apple reported its 2026 results five weeks after my valuation date, so I compared them with what I had predicted.
 
-## How I built it
+![Bar chart of fiscal 2026 in $ billions, my forecast then Apple's reported figure: sales 437 and 479, operating profit 143 and 158, net profit 121 and 132, cash after equipment 154 and 136](images/forecast_vs_reported.png)
 
-1. I copied five years of figures from Apple's annual reports, noting the page each number came from.
-2. I checked the copied figures: every subtotal is added up again, and what Apple owns must equal what it owes plus what its owners hold.
-3. I put my assumptions on one sheet, so anyone can change them and see what happens.
-4. I forecast sales, profit and cash for fiscal 2026 to 2029, then converted the cash into today's value.
-5. I wrote the Python checker, which redoes the maths outside Excel.
+I expected sales to grow 5.0%. They grew 15.1%. Profit beat my forecast too, though cash came in 11% lower. Nine months of that year were already public when I set the price, and I had not used them. That is the first weakness. The second is that my forecast stopped in 2029 and dropped straight to 2.5% growth, when a company would slow down gradually.
 
-The [notebook](https://nbviewer.org/github/alvenyuka/Apple-DCF-Valuation/blob/main/notebooks/01_Guided_Model_Walkthrough.ipynb) explains the model one small step at a time.
+To fix them, I restart from the reported results and let growth fade over ten more years. Restarting from Apple's profit gives $182.23, and from its cash $146.47. I lean towards profit, because my 2026 cash forecast included a one-off boost, but that assumes cash catches up.
 
-![The valuation sheet in Excel, from yearly cash flow to value per share](images/apple_dcf.png)
+## Checking the spreadsheet
+
+One wrong cell in a model like this can change the answer without anyone noticing. So I check it twice, outside Excel:
+
+| Check | Result |
+|---|---|
+| Do my figures match the PDFs Apple published? | 255 of 255 |
+| Do the totals, ratios and valuation come out the same in Python? | all of them |
+
+The first check is new, and it found six per-share figures I had copied wrongly, such as a 2025 dividend of $1.06 that should be $1.02. A seventh, the 2022 dividend, is not in those PDFs. None of them affects the values above, and all are fixed.
 
 ## Choices I made
 
-- **I check the workbook with a separate Python program instead of Excel's own tick marks.** Excel can mark a wrong formula as correct, because it uses the same formulas to check itself.
-- **I show three cases rather than one answer.** Nobody knows the future, so a range is more useful.
-- **I do not trust a clean pass until I have broken the model on purpose.** My first checker passed a workbook where I had replaced the statement figures with 1s.
+- **I left the $139.50 in place rather than quietly replacing it.** It is what I estimated for that day. The fixes use results that came out later, so I show both.
+- **I check against Apple's PDFs, not only against the workbook.** My first checker compared the workbook with itself. It once passed a copy where I had replaced the statements with 1s.
+- **I show three cases instead of one answer.** Small changes in growth and risk move the value a lot.
 
 ## Limits
 
-- The forecast is my own judgement. Different growth or return assumptions give a different value.
-- 83% of the value comes from the years after the forecast ends, which are the hardest to predict.
-- The Python program does not recalculate the cautious and optimistic cases.
+- The growth, profit margin and risk figures are my judgement. The hopeful value is more than three times the cautious one.
+- 83% of the $139.50 comes from the years after 2029, the hardest to predict.
+- The two fixed figures scale my old forecast. They are not a full rebuild on the 2026 statements, which is what I would do next.
+- The PDFs cover 2022 to 2025, with dividends from 2023. For 2021, only the main lines were compared with the SEC's data, and only once.
 
 ## How to run it
 
-Open `Apple/Apple_Financial_Model.xlsx` in Excel. To switch between the three cases, change cell `B62` on the Assumptions sheet.
-
-To run the checker:
+Open the workbook in Excel. Cell `B62` on the Assumptions sheet switches between the three cases (Bear, Base and Bull).
 
 ```bash
 pip install -r requirements.txt
-python validate_model.py    # recalculates and compares
-python -m pytest            # runs the tests, takes a few minutes
+python check_filings.py    # compares the workbook with Apple's PDFs
+python validate_model.py   # rebuilds the totals and the valuation
+python -m pytest           # runs the tests
 ```
 
-## Where things are
-
-Start with `Apple/Apple_Financial_Model.xlsx`. The checker is `validate_model.py`. For the discount rate, sources and errors I fixed, see the [technical notes](docs/TECHNICAL_NOTES.md).
+The inputs, sources and mistakes I fixed are in the [technical notes](docs/TECHNICAL_NOTES.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Source: Apple's filings with the US Securities and Exchange Commission.
+MIT, see [LICENSE](LICENSE). Source: Apple's filings with the US Securities and Exchange Commission. This is a practice project, not investment advice.
 
 Alven Yuka · [LinkedIn](https://www.linkedin.com/in/alven-yuka-610b78174/) · [Email](mailto:alvenyuka2@gmail.com)

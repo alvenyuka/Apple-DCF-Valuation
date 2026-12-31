@@ -18,34 +18,15 @@ jobs:
           python-version: "3.13"
           cache: pip
 
-      # Unlike the modelling repos, this one can validate its real artefact in
-      # CI: the workbook is committed, it is a few hundred KB, and the checks are
-      # arithmetic rather than training. So every push re-derives the income
-      # statement, both sides of the balance sheet, the cash flow statement and
-      # the cross-statement ties in Python, independently of the formulas that
-      # produced them; checks that every line item on the Validation tab still
-      # matches the IS, BS or CFS cell it was copied from; and rebuilds the
-      # forecast working capital, balance sheet and DCF from the statements and
-      # the Assumptions inputs.
-      #
-      # The Validation tab inside the workbook reports "ALL CHECKS PASS", but
-      # that tick is computed by the same spreadsheet whose correctness is in
-      # question. This job is the outside opinion.
-      #
-      # What this job does NOT check, so the badge is not read as more than it
-      # is: the Dashboard and Pivots tabs, and the recorded Bear and
-      # Bull prices.
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+        run: pip install -r requirements.txt
 
-      # Two steps on purpose. The first proves the validator catches faults, by
-      # breaking a copy of the model and checking each break is reported. The
-      # second runs it against the real model. Only doing the second would show
-      # a green tick even if every comparison inside the script were inverted.
-      - name: Test the validator against deliberately broken models
+      # The tests break copies of the workbook, so they run before the real one
+      - name: Test the checkers
         run: python -m pytest
 
-      - name: Re-derive the statements, trace every line to its source tab and rebuild the valuation
+      - name: Compare the workbook with Apple's filings
+        run: python check_filings.py
+
+      - name: Rebuild the totals and the valuation
         run: python validate_model.py
