@@ -6,7 +6,7 @@ What changed in each version.
 
 ### Fixed
 
-- Seven per-share figures copied wrongly from the filings: 2025 basic earnings per share, diluted shares for
+- Seven figures copied wrongly from the filings: 2025 basic earnings per share, diluted shares for
   2024 and 2025, and dividends for 2022 to 2025. The $139.50 does not change.
 - Cell notes in the workbook that described an older version of the model.
 - The 2029 column was dated 30 September. The year ends on 29 September.

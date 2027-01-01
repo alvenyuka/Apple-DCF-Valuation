@@ -73,7 +73,7 @@ def test_readme_values(valuation, notebook):
         f"rise {notebook['growth_needed_restarted']:.0%} to {notebook['growth_needed_high']:.0%} a year for ten years",
         f"grew {notebook['history_growth']:.1%} a year from 2021 to 2025, then {notebook['growth_2026']:.1%} in 2026",
         f"profit gives ${profit['Main']:.2f}, and from its cash ${cash['Main']:.2f}",
-        f"{notebook['terminal_share']:.0%} of the ${built['main']:.2f} comes from the years after 2029",
+        f"{notebook['terminal_share']:.0%} of the value of the business, before adding its net cash, comes from the years after 2029",
         f"| {notebook['filings']['matched']} of {notebook['filings']['compared']} |",
     ])
     # "Only my hopeful case gets past $338.40", and only when restarted from profit
@@ -166,3 +166,32 @@ def test_both_fixes_worked_out_again(notebook):
             value += amount * (1 + forever) / (rate - forever) / (1 + rate) ** away
             per_share = (value + net_cash) / reported["Diluted shares"]
             assert per_share == pytest.approx(notebook["after_both_fixes"][name][case["case"]], abs=0.01)
+
+
+def notebook_output():
+    cells = json.loads((REPO / "notebooks/01_Guided_Model_Walkthrough.ipynb").read_text(encoding="utf-8"))["cells"]
+    pieces = []
+    for cell in cells:
+        for output in cell.get("outputs", []):
+            pieces.append("".join(output.get("text", [])))
+            pieces.append("".join(output.get("data", {}).get("text/plain", [])))
+    return " ".join("\n".join(pieces).split())
+
+
+def test_readme_build_steps(valuation, notebook):
+    with open(REPO / "outputs" / "scenario_cash.csv", encoding="utf-8") as handle:
+        main = [case for case in csv.DictReader(handle) if case["case"] == "Main"][0]
+    business = valuation["enterprise_value"] / 1000
+    later = business * notebook["terminal_share"]
+    assert_says("README.md", [
+        f"${float(main['cash_2027']) / 1000:.0f}bn in 2027, rising to ${float(main['cash_2029']) / 1000:.0f}bn in 2029",
+        f"at {valuation['wacc']:.2%} a year",
+        f"| Cash from 2027 to 2029 | ${business - later:,.0f}bn |",
+        f"| All cash after 2029 | ${later:,.0f}bn |",
+        f"| Cash and investments, less debt (my forecast for the end of fiscal 2026) | ${valuation['net_cash'] / 1000:.1f}bn |",
+        f"${notebook['values_per_share']['main']:.2f} each",
+        "from 18.7% of sales to 26.2%. In 2025 they kept 75.4% of each dollar after direct costs, against 36.8% for products",
+    ])
+    printed = notebook_output()
+    assert "Services share of sales: 18.7% in 2021, 26.2% in 2025" in printed
+    assert "Services margin in 2025: 75.4%, products 36.8%" in printed

@@ -100,7 +100,7 @@ The tests break a copy of the workbook in different ways and check that each fau
 
 ## Mistakes I fixed
 
-- **Seven per-share figures were copied wrongly** (December 2026): 2025 basic earnings per share, diluted shares for 2024 and 2025, and dividends for 2022 to 2025. The fix also moves forecast earnings per share by less than a tenth of a cent, and the price-to-earnings values by about two cents. Several cell notes in the workbook were out of date and are corrected too. The 2029 column was dated 30 September instead of 29 September.
+- **Seven figures were copied wrongly** (December 2026): 2025 basic earnings per share, diluted shares for 2024 and 2025, and dividends for 2022 to 2025. The fix also moves forecast earnings per share by less than a tenth of a cent, and the price-to-earnings values by about two cents. Several cell notes in the workbook were out of date and are corrected too. The 2029 column was dated 30 September instead of 29 September.
 - **My checker could not see copying errors.** It compared the Validation sheet with the statement sheets, both typed by me. An early version even passed a workbook whose income statement and balance sheet were all 1s.
 - **The forecast ignored nine months of published results.** Apple had already sold $364.4bn in fiscal 2026, against my full-year forecast of $436.9bn.
 - **The cash flow statement read the wrong year** (October 2026). Working capital and debt movements came from the year before, net cash was a year old, nine 2025 balance sheet lines were wrong, and one line was forcing the balance sheet to balance. Fixing these moved the value from $135.98 to $139.50.

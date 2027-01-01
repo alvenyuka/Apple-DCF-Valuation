@@ -565,7 +565,7 @@ price wrong. Buyers may see Apple as safe enough to accept less, and my profit f
 **Limits**
 
 - The growth, margin and risk inputs are my judgement. The hopeful value is more than three times the cautious one.
-- 83% of the main estimate comes from after 2029.
+- 83% of the value of the business, before its net cash, comes from after 2029.
 - Restarting from the 2026 results is a scaling, not a full rebuild, and the answer depends on whether I scale by profit or cash.
 - The price is fixed at 28 September 2026.
 

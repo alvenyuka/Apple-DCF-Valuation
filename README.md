@@ -19,6 +19,22 @@ A share is worth the cash the company will earn for its owners, counted for less
 
 I would not call the price wrong. Buyers may see Apple as safe enough to accept less.
 
+## From the statements to $139.50
+
+1. **Copied five years of statements** from Apple's reports, 2021 to 2025. How I checked them is below.
+2. **Looked for what drives profit.** Product sales barely moved. Services, such as the App Store and iCloud, grew from 18.7% of sales to 26.2%. In 2025 they kept 75.4% of each dollar after direct costs, against 36.8% for products.
+3. **Forecast 2026 to 2029.** Services grow 10.5% a year and products about 3%, so most of the extra profit comes from Services.
+4. **Turned profit into cash.** I took off tax, added back depreciation (a cost that uses no cash), subtracted new equipment, and added cash released by day-to-day operations. That gives $131bn in 2027, rising to $149bn in 2029.
+5. **Counted later cash for less,** at 9.34% a year. After 2029 I assume it grows 2.5% a year forever.
+6. **Added it up.** Fiscal 2026 had just ended when I set the value, so its cash is counted with the money Apple already holds:
+
+| Piece | Value today |
+|---|---:|
+| Cash from 2027 to 2029 | $349bn |
+| All cash after 2029 | $1,702bn |
+| Cash and investments, less debt (my forecast for the end of fiscal 2026) | $41.4bn |
+| **Shared between 15,005 million shares** | **$139.50 each** |
+
 ## I marked my own forecast
 
 Apple reported its 2026 results five weeks after my valuation date, so I compared them with what I had predicted.
@@ -38,7 +54,7 @@ One wrong cell in a model like this can change the answer without anyone noticin
 | Do my figures match the PDFs Apple published? | 255 of 255 |
 | Do the totals, ratios and valuation come out the same in Python? | all of them |
 
-The first check is new, and it found six per-share figures I had copied wrongly, such as a 2025 dividend of $1.06 that should be $1.02. A seventh, the 2022 dividend, is not in those PDFs. None of them affects the values above, and all are fixed.
+The first check is new, and it found six figures I had copied wrongly, such as a 2025 dividend of $1.06 that should be $1.02. A seventh, the 2022 dividend, is not in those PDFs. None of them affects the values above, and all are fixed.
 
 ## Choices I made
 
@@ -49,7 +65,7 @@ The first check is new, and it found six per-share figures I had copied wrongly,
 ## Limits
 
 - The growth, profit margin and risk figures are my judgement. The hopeful value is more than three times the cautious one.
-- 83% of the $139.50 comes from the years after 2029, the hardest to predict.
+- 83% of the value of the business, before adding its net cash, comes from the years after 2029. Those are the hardest to predict.
 - The two fixed figures scale my old forecast. They are not a full rebuild on the 2026 statements, which is what I would do next.
 - The PDFs cover 2022 to 2025, with dividends from 2023. For 2021, only the main lines were compared with the SEC's data, and only once.
 
