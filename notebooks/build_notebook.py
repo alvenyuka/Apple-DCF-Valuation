@@ -1,1544 +1,616 @@
-"""Write notebooks/01_Guided_Model_Walkthrough.ipynb.
-
-This script is the source of the notebook. Edit it, rebuild, then execute:
+"""Write notebooks/01_Guided_Model_Walkthrough.ipynb. Edit this file, not the notebook.
 
     python notebooks/build_notebook.py
-    jupyter nbconvert --to notebook --execute notebooks/01_Guided_Model_Walkthrough.ipynb \
-        --output 01_Guided_Model_Walkthrough.ipynb --ExecutePreprocessor.timeout=3600
-
-The notebook walks through the Apple workbook one statement at a time, re-adds
-each accounting identity by hand, then builds the DCF one step per cell until it
-reaches the same value per share as validate_model.py. The checks that matter compare my
-figures with the workbook and with validate_model.py.
+    jupyter nbconvert --to notebook --execute --inplace notebooks/01_Guided_Model_Walkthrough.ipynb
 """
 from pathlib import Path
 
 import nbformat as nbf
 
 NOTEBOOK = Path(__file__).resolve().parent / "01_Guided_Model_Walkthrough.ipynb"
-
 cells = []
 
 
 def md(text):
-    """Add a markdown cell."""
     cells.append(nbf.v4.new_markdown_cell(text.strip("\n")))
 
 
 def code(text):
-    """Add a code cell."""
     cells.append(nbf.v4.new_code_cell(text.strip("\n")))
 
 
-# =====================================================================
-# OPENING
-# =====================================================================
 md("""
-# What are Apple's shares worth on its own filings?
+# Is Apple worth $338.40 a share?
 
-**The question.** Apple's shares closed at **$338.40** on 28 Sep 2026. An investment committee deciding
-whether that price is reasonable needs a value it can defend, built from the company's own reported numbers,
-and it needs to know the arithmetic behind that value is right.
+That was the closing price on 28 September 2026. I built an Excel model from Apple's annual reports to estimate
+what a share is worth from the cash the company should earn. My main estimate is **$139.50**.
 
-**The data.** One Excel workbook, `Apple/Apple_Financial_Model.xlsx`, committed in this repo. It holds
-Apple's three financial statements for fiscal 2021 to 2025, copied from the annual reports (Form 10-K) Apple
-files with the US Securities and Exchange Commission, a forecast for fiscal 2026 to 2029, and a valuation.
-
-**The finished result.** The Base case values Apple at **$139.50 a share**, against the $338.40 market price.
-For the market price to be right, investors must accept a return of about **5.30% a year** on the forecast
-cash flows, against the model's 9.34%. And **83%** of the value comes from the years after the forecast ends.
-
-
+This notebook checks the figures I copied, rebuilds that estimate outside Excel, and then tries to prove it wrong.
+Money is in millions of US dollars unless a line says otherwise. Apple's fiscal year ends in late September.
 """)
 
-# =====================================================================
-# PART 1: PREPARE DATA
-# =====================================================================
+# ---------------------------------------------------------------- 1
 md("""
-## Part 1: Prepare Data
+## 1. Inspect the statements
 
-First I inspect what is in the workbook and tidy it, because nothing can be added up until every cell is a number.
-""")
-
-md("""
-### Step 1.1: Import the libraries
-
-Load the tools this notebook uses: `pathlib` to find files, `json` to read the validator's results file,
-`openpyxl` to open the workbook cell by cell, `pandas` for tables and `matplotlib` for charts.
-
-
+The workbook holds Apple's income statement, balance sheet and cash flow statement: five reported years and my
+forecast for the next four.
 """)
 code("""
-# Find files in a way that works on Windows, macOS and Linux
-from pathlib import Path
-# Read and write the JSON results files
 import json
-# Let Python find validate_model.py in the repo root
 import sys
+from pathlib import Path
 
-# Open the workbook cell by cell
-import openpyxl
-# Tables
-import pandas as pd
-# Charts
 import matplotlib.pyplot as plt
+import openpyxl
+import pandas as pd
 
-# Show the versions, so a reader can reproduce the run
-print("pandas", pd.__version__)
-print("openpyxl", openpyxl.__version__)
+# The notebook sits one folder below the project
+REPO = Path.cwd()
+if REPO.name == "notebooks":
+    REPO = REPO.parent
+sys.path.insert(0, str(REPO))
+WORKBOOK = REPO / "Apple" / "Apple_Financial_Model.xlsx"
+
+income_raw = pd.read_excel(WORKBOOK, sheet_name="IS", header=3, index_col=0, nrows=41)
+income_raw.iloc[:14, :5]
 """)
-
 md("""
-### Step 1.2: Find the workbook
-
-The notebook lives in `notebooks/`, and the workbook in `Apple/`. Work out the repo folder from where the
-notebook is running, so the same code works from a fresh clone.
-
-
+The sheet is laid out for reading, not for calculating. It has blank rows, a row of dates under the header, section titles with no
+numbers, and a dash where 2021 has no earlier year to compare with. I tidy all three statements the same way.
 """)
 code("""
-# The folder the notebook is running in
-here = Path.cwd()
-
-# Jupyter starts in notebooks/, so the repo is one level up; a script run from the repo starts there
-if here.name == "notebooks":
-    REPO = here.parent
-else:
-    REPO = here
-
-# The workbook, and the results file the validator writes
-MODEL_PATH = REPO / "Apple" / "Apple_Financial_Model.xlsx"
-VALIDATOR_JSON = REPO / "outputs" / "valuation.json"
-
-print("Workbook:", MODEL_PATH.relative_to(REPO).as_posix())
-print("Exists:", MODEL_PATH.exists())
-""")
-
-md("""
-### Step 1.3: Open the workbook and list its tabs
-
-Open the file with `openpyxl` and look at the tab names before reading anything.
+YEARS = ["2021", "2022", "2023", "2024", "2025", "2026E", "2027E", "2028E", "2029E"]
 
 
-""")
-code("""
-# Open the workbook, reading the values Excel saved rather than the formulas
-wb = openpyxl.load_workbook(MODEL_PATH, data_only=True)
-
-print(len(wb.sheetnames), "tabs:", wb.sheetnames)
-""")
-
-md("""
-### Step 1.4: Read the income statement into a table
-
-Read the `IS` tab with a plain `pd.read_excel`. Row 4 of the tab holds the year headings, so `header=3`
-(pandas counts from 0). The first 41 rows below the header cover the statement itself; the rows further down
-repeat totals by region, which are not needed here.
-
-
-""")
-code("""
-# Read the IS tab: row 4 is the header, column A holds the line names
-income_raw = pd.read_excel(MODEL_PATH, sheet_name="IS", header=3, index_col=0, nrows=41)
-
-print("Shape:", income_raw.shape)
-income_raw.head(10)
-""")
-
-md("""
-### Step 1.5: Explore what needs tidying
-
-The table is not ready to add up yet. Look at three problems: blank row names, section titles with no
-numbers, and row names with leading spaces.
-
-
-""")
-code("""
-# Rows whose name is blank: spacer rows and the row of dates under the header
-blank_names = income_raw.index.isna().sum()
-
-# Rows with a name but no numbers at all: section titles such as REVENUE
-no_numbers = income_raw.isna().all(axis=1).sum()
-
-# Names with spaces at the start, such as "  Gross margin %"
-padded = 0
-for name in income_raw.index:
-    if isinstance(name, str) and name != name.strip():
-        padded += 1
-
-print("Rows with a blank name:", blank_names)
-print("Rows with no numbers:", no_numbers)
-print("Names with leading spaces:", padded)
-""")
-
-md("""
-### Step 1.6: Drop the rows with no name
-
-Start with the first problem on its own, and print what changed.
-""")
-code("""
-# Keep only rows whose name is filled in
-step_a = income_raw[income_raw.index.notna()]
-
-print("Before:", income_raw.shape, "After:", step_a.shape)
-""")
-
-md("""
-### Step 1.7: Drop the section titles
-
-Section titles such as `REVENUE` have a name but no numbers. Remove them.
-""")
-code("""
-# Keep rows that hold at least one value
-step_b = step_a[step_a.notna().any(axis=1)]
-
-print("Before:", step_a.shape, "After:", step_b.shape)
-print(step_b.index[:5].tolist())
-""")
-
-md("""
-### Step 1.8: Strip the spaces from the names and make every cell a number
-
-`"  Gross margin %"` and `"Gross margin %"` look the same on screen but are different keys to Python.
-Strip the spaces, then turn every cell into a number. The growth row has a dash (`-`) in its first year;
-`pd.to_numeric(..., errors="coerce")` turns that into a blank (NaN) instead of failing.
-
-**A common trap.** Without this step, adding two rows can fail with
-`TypeError: unsupported operand type(s) for +: 'int' and 'str'`, because pandas stored the column as text
-(`object`) when it met the dash. Converting to numbers first avoids it.
-""")
-code("""
-# A copy, so the earlier steps stay as they were
-step_c = step_b.copy()
-
-# Remove leading and trailing spaces from every row name
-clean_names = []
-for name in step_c.index:
-    clean_names.append(name.strip())
-step_c.index = clean_names
-
-# Turn every column into numbers; text such as "-" becomes NaN
-for column in step_c.columns:
-    step_c[column] = pd.to_numeric(step_c[column], errors="coerce")
-
-print(step_c.dtypes.value_counts())
-step_c.head()
-""")
-
-md("""
-### Step 1.9: Fold the three steps into one function
-
-Two more statements need the same tidying, so the three steps go into one function, `tidy_statement`.
-
-| What I found | What I do | Why |
-|---|---|---|
-| 5 rows have no name | Drop | They are spacer rows, and the row of dates under the header |
-| Rows such as `REVENUE` have a name but no numbers | Drop | They are section titles |
-| 4 names start with spaces | Strip the spaces | Python would treat `"  Gross margin %"` as a different row |
-| The first growth figure is a dash | Mark as missing | There is no earlier year to grow from |
-
-No figure is changed or filled in.
-
-
-""")
-code("""
-def tidy_statement(raw):
-    \"\"\"Drop blank and title rows, strip the row names and make every cell a number.\"\"\"
-    # Keep only rows whose name is filled in
-    table = raw[raw.index.notna()]
-    # Keep rows that hold at least one value
-    table = table[table.notna().any(axis=1)].copy()
-    # Remove spaces around each row name
-    clean_names = []
-    for name in table.index:
-        clean_names.append(str(name).strip())
-    table.index = clean_names
-    # Turn every column into numbers
-    for column in table.columns:
-        table[column] = pd.to_numeric(table[column], errors="coerce")
+def tidy(table):
+    # Drop spacer rows and the row of dates, which have no name
+    table = table[table.index.notna()].copy()
+    # Some names are indented with spaces
+    table.index = table.index.str.strip()
+    # Turn the dash into a missing value
+    table = table.apply(pd.to_numeric, errors="coerce")
+    # Drop section titles, which have no numbers
+    table = table.dropna(how="all")
+    table.columns = YEARS
     return table
 
 
-# Tidy the income statement with the function
-income = tidy_statement(income_raw)
+balance_raw = pd.read_excel(WORKBOOK, sheet_name="BS", header=2, index_col=0, usecols="B:K", nrows=44)
+cash_raw = pd.read_excel(WORKBOOK, sheet_name="CFS", header=3, index_col=0, nrows=30)
 
-print("Shape:", income.shape)
-income.head()
+income = tidy(income_raw)
+balance = tidy(balance_raw)
+cash = tidy(cash_raw)
+
+print("Income statement:", len(income_raw), "rows, then", len(income))
+print("Balance sheet:   ", len(balance_raw), "rows, then", len(balance))
+print("Cash flow:       ", len(cash_raw), "rows, then", len(cash))
+print("Missing values left:", int(income.isna().sum().sum() + balance.isna().sum().sum() + cash.isna().sum().sum()))
 """)
-
 md("""
-### Step 1.10: Explore revenue by segment
+The one missing value is 2021's growth rate.
 
-Before checking any totals, look at what drives the model. Plot Products and Services revenue over the nine
-years.
+### Did I copy the figures correctly?
+
+`check_filings.py` opens the PDFs Apple published and reads the figure beside each line, for 2022 to 2025.
 """)
 code("""
-# The two revenue lines, in billions of dollars (the workbook is in millions)
-products = income.loc["Products revenue"] / 1000
-services = income.loc["Services revenue"] / 1000
+import check_filings
 
-# One line per segment
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(products.index, products.values, marker="o", label="Products")
-ax.plot(services.index, services.values, marker="o", label="Services")
-# Mark where the reported years end and the forecast starts
-ax.axvline(4.5, color="grey", linestyle="--", linewidth=1)
-ax.set_ylabel("Revenue, $bn")
-ax.set_title("Apple revenue by segment: reported to FY2025, forecast after")
-ax.legend()
-plt.xticks(rotation=45)
-plt.tight_layout()
-plt.show()
+filed = pd.DataFrame(check_filings.compare())
+filed["match"] = (filed["workbook"] - filed["filed"]).abs() < 0.001
 
-# The share of revenue from Services, first and last year
-services_share = income.loc["Services revenue"] / income.loc["Total revenue"]
-print(f"Services share of revenue: {services_share['FY2021A']:.1%} in FY2021, {services_share['FY2029E']:.1%} in FY2029E")
-
-# The forecast gross margin of each segment, Assumptions tab rows 16 and 17 (FY2029E, column J)
-products_margin = wb["Assumptions"]["J16"].value
-services_margin = wb["Assumptions"]["J17"].value
-print(f"Forecast gross margin: Products {products_margin:.0%}, Services {services_margin:.0%}")
+print(filed["match"].sum(), "of", len(filed), "figures match Apple's filings")
+filed.groupby(["sheet", "year"])["match"].agg(["sum", "count"]).unstack("year")["sum"]
 """)
 md("""
-Products revenue is roughly flat, while Services grows every year. Services also earns a much higher gross
-margin (76% in the forecast against 37% for Products, on the Assumptions tab), so this shift in mix is what
-lifts Apple's margins in the forecast.
-""")
+They all match now. The first time I ran this, six did not. I had also copied the 2022 dividend wrongly, which these PDFs
+do not show. All seven are fixed in the workbook:
 
-# =====================================================================
-# PART 2: INCOME STATEMENT
-# =====================================================================
-md("""
-## Part 2: The income statement, line by line
+| Line | Year | I had | Apple reported |
+|---|---|---:|---:|
+| Basic earnings per share | 2025 | $7.50 | $7.49 |
+| Diluted shares (millions) | 2024 | 15,409 | 15,408 |
+| Diluted shares (millions) | 2025 | 15,004 | 15,005 |
+| Dividends per share | 2022 | $0.91 | $0.90 |
+| Dividends per share | 2023 | $0.95 | $0.94 |
+| Dividends per share | 2024 | $0.99 | $0.98 |
+| Dividends per share | 2025 | $1.06 | $1.02 |
 
-**An accounting identity.** A rule that must always hold, whatever the business does: for example
-gross profit equals revenue minus cost of sales. If an identity fails, the model has an error, however
-sensible each number looks. I re-add each total from the lines above it, for all nine years, and
-measure the largest gap.
+None of them feeds the $139.50, but my older checker missed them because it only compared the workbook with itself.
 
-The workbook rounds to whole millions, so a gap under $1 million counts as a match. That is the same
-tolerance `validate_model.py` uses.
+### Do the statements add up?
+
+Each total should equal the lines above it, in all nine years. The table shows the largest gap found.
 """)
 code("""
-# The tolerance, in millions of dollars, for the workbook's rounding
-TOLERANCE = 1.0
-
-
-def largest_gap(rebuilt, reported):
-    \"\"\"The biggest difference, in any year, between a rebuilt total and the reported one.\"\"\"
-    difference = rebuilt - reported
-    return difference.abs().max()
-
-
-print("Tolerance:", TOLERANCE, "million dollars")
-""")
-
-md("""
-### Step 2.1: Rebuild total revenue from its two segments
-
-Add Products and Services revenue and compare with the reported total.
-""")
-code("""
-# Products plus Services, year by year
-revenue_rebuilt = income.loc["Products revenue"] + income.loc["Services revenue"]
-
-# How far the rebuilt figure is from the reported total, at worst
-gap_revenue = largest_gap(revenue_rebuilt, income.loc["Total revenue"])
-
-print(revenue_rebuilt.head(5))
-print("Largest gap:", gap_revenue)
-""")
-
-md("""
-### Step 2.2: Rebuild cost of sales
-
-Cost of sales is the direct cost of what Apple sold. Add the two segments' costs.
-""")
-code("""
-# Cost of products plus cost of services
-cost_rebuilt = income.loc["Cost of products"] + income.loc["Cost of services"]
-gap_cost = largest_gap(cost_rebuilt, income.loc["Total cost of sales"])
-
-print(cost_rebuilt.head(5))
-print("Largest gap:", gap_cost)
-""")
-
-md("""
-### Step 2.3: Rebuild gross profit
-
-
-""")
-code("""
-# Revenue minus cost of sales
-gross_rebuilt = income.loc["Total revenue"] - income.loc["Total cost of sales"]
-gap_gross = largest_gap(gross_rebuilt, income.loc["Gross profit"])
-
-print(gross_rebuilt.head(5))
-print("Largest gap:", gap_gross)
-""")
-
-md("""
-### Step 2.4: Rebuild operating expenses
-
-Apple reports two overhead lines: research and development (R&D) and selling, general and administrative
-costs (SG&A).
-""")
-code("""
-# R&D plus SG&A
-opex_rebuilt = income.loc["Research & development"] + income.loc["Selling, general & administrative"]
-gap_opex = largest_gap(opex_rebuilt, income.loc["Total operating expenses"])
-
-print(opex_rebuilt.head(5))
-print("Largest gap:", gap_opex)
-""")
-
-md("""
-### Step 2.5: Rebuild operating income
-
-**Operating income (EBIT).** Profit from the business itself, before interest and tax. The
-valuation in Part 5 starts from this line.
-""")
-code("""
-# Gross profit minus operating expenses
-operating_rebuilt = income.loc["Gross profit"] - income.loc["Total operating expenses"]
-gap_operating = largest_gap(operating_rebuilt, income.loc["Operating income"])
-
-print(operating_rebuilt.head(5))
-print("Largest gap:", gap_operating)
-""")
-
-md("""
-### Step 2.6: Rebuild pre-tax income
-
-Add the small non-operating line (interest earned less interest paid, and other items).
-""")
-code("""
-# Operating income plus other income or expense
-pretax_rebuilt = income.loc["Operating income"] + income.loc["Other income / (expense), net"]
-gap_pretax = largest_gap(pretax_rebuilt, income.loc["Pre-tax income"])
-
-print(pretax_rebuilt.head(5))
-print("Largest gap:", gap_pretax)
-""")
-
-md("""
-### Step 2.7: Rebuild net income
-""")
-code("""
-# Pre-tax income minus income tax
-net_rebuilt = income.loc["Pre-tax income"] - income.loc["Income tax expense"]
-gap_net = largest_gap(net_rebuilt, income.loc["NET INCOME"])
-
-print(net_rebuilt.head(5))
-print("Largest gap:", gap_net)
-""")
-
-md("""
-### Step 2.8: Look at the margins
-
-Margins show how much of each dollar of revenue survives each layer of cost. Plot them over the nine years.
-""")
-code("""
-# Each profit line as a share of revenue
-margins = pd.DataFrame({
-    "Gross margin": income.loc["Gross profit"] / income.loc["Total revenue"],
-    "Operating margin": income.loc["Operating income"] / income.loc["Total revenue"],
-    "Net margin": income.loc["NET INCOME"] / income.loc["Total revenue"],
-})
-
-# One line per margin
-ax = margins.plot(marker="o", figsize=(8, 4), title="Apple margins, reported and forecast")
-ax.set_ylabel("Share of revenue")
-plt.xticks(range(len(margins.index)), margins.index, rotation=45)
-plt.tight_layout()
-plt.show()
-
-print(margins.round(3))
-""")
-md("""
-Gross margin rises from 41.8% in FY2021 to 49.5% in FY2029E, mostly because Services, the higher-margin
-segment, becomes a larger share of sales. The operating margin follows it up to 33.9%.
-""")
-
-md("""
-### Step 2.9: Run the validator's income-statement checks
-
-I re-added the `IS` tab. `validate_model.py` does the same job on the **Validation** tab, a second copy of
-the reported years with a 10-K page reference beside each line. Import it and run its seven
-income-statement checks, to show the tested code agrees with my hand-built version.
-
-
-""")
-code("""
-# Let Python import modules from the repo folder
-if str(REPO) not in sys.path:
-    sys.path.insert(0, str(REPO))
-# The repo's tested validator
-import validate_model as vm
-
-# The Validation tab, its year headings and its rows keyed by line name
-validation = wb["Validation"]
-years = vm.check_year_headers(validation, vm.find_section_headers(validation))
-rows = vm.read_rows(validation)
-
-# The seven income-statement identities
-is_checks = vm.income_statement_checks(rows, years)
-for check in is_checks:
-    print("PASS" if check.passed else "FAIL", check.label)
-""")
-
-# =====================================================================
-# PART 3: BALANCE SHEET
-# =====================================================================
-md("""
-## Part 3: The balance sheet
-
-
-""")
-
-md("""
-### Step 3.1: Read the balance sheet
-
-On the `BS` tab the row names are in column B and the header is on row 3, so read columns B to K with
-`header=2`. Then tidy it with the function from Step 1.9.
-""")
-code("""
-# Read the BS tab: row 3 is the header, column B holds the line names
-balance_raw = pd.read_excel(MODEL_PATH, sheet_name="BS", header=2, index_col=0, usecols="B:K")
-
-# The same tidying as the income statement
-balance = tidy_statement(balance_raw)
-
-print("Raw shape:", balance_raw.shape, "Tidy shape:", balance.shape)
-balance.head()
-""")
-
-md("""
-### Step 3.2: Give the columns the same names as the income statement
-
-The balance sheet labels its years `FY21A`, the income statement `FY2021A`. Use one set of names, so a
-calculation that mixes the two statements lines up by year.
-""")
-code("""
-# Map FY21A to FY2021A, and so on, by position
-rename_years = {}
-for short_name, long_name in zip(balance.columns, income.columns):
-    rename_years[short_name] = long_name
-balance = balance.rename(columns=rename_years)
-
-print(rename_years)
-""")
-
-md("""
-### Step 3.3: Rebuild total current assets
-
-
-""")
-code("""
-# The six current-asset lines
-current_asset_lines = [
-    "Cash & cash equivalents", "Short-term marketable securities", "Accounts receivable, net",
-    "Inventory", "Vendor non-trade receivables", "Other current assets",
-]
-
-# Add them, year by year
-current_assets_rebuilt = balance.loc[current_asset_lines].sum()
-gap_current_assets = largest_gap(current_assets_rebuilt, balance.loc["Total Current Assets"])
-
-print(current_assets_rebuilt.head(5))
-print("Largest gap:", gap_current_assets)
-""")
-
-md("""
-### Step 3.4: Rebuild total assets
-""")
-code("""
-# The three non-current asset lines
-non_current_asset_lines = [
-    "Property, plant & equipment, net", "Long-term marketable securities", "Other non-current assets",
-]
-non_current_rebuilt = balance.loc[non_current_asset_lines].sum()
-
-# Total assets = current + non-current
-total_assets_rebuilt = balance.loc["Total Current Assets"] + non_current_rebuilt
-gap_total_assets = largest_gap(total_assets_rebuilt, balance.loc["TOTAL ASSETS"])
-
-print(total_assets_rebuilt.head(5))
-print("Largest gap:", gap_total_assets)
-""")
-
-md("""
-### Step 3.5: Rebuild total liabilities
-
-
-""")
-code("""
-# Current liabilities: payables, other, deferred revenue and short-term debt
-current_liability_lines = [
-    "Accounts payable", "Other current liabilities", "Deferred revenue",
-    "Commercial paper", "Current portion of LT debt",
-]
-current_liabilities_rebuilt = balance.loc[current_liability_lines].sum()
-gap_current_liabilities = largest_gap(current_liabilities_rebuilt, balance.loc["Total Current Liabilities"])
-
-# Total liabilities = current + long-term debt + other non-current
-total_liabilities_rebuilt = (balance.loc["Total Current Liabilities"]
-                             + balance.loc["Long-term debt"]
-                             + balance.loc["Other non-current liabilities"])
-gap_total_liabilities = largest_gap(total_liabilities_rebuilt, balance.loc["Total Liabilities"])
-
-print("Largest gap, current liabilities:", gap_current_liabilities)
-print("Largest gap, total liabilities:", gap_total_liabilities)
-""")
-
-md("""
-### Step 3.6: Rebuild shareholders' equity
-
-**Retained earnings below zero.** Apple's retained earnings are negative in most years because it
-has paid out more in buybacks and dividends than it has kept. That is a choice about returning cash, not a
-sign of losses.
-""")
-code("""
-# Paid-in capital + retained earnings + other comprehensive income
-equity_lines = [
-    "Common stock & paid-in capital", "Retained earnings", "Accumulated other comp. inc/(loss)",
-]
-equity_rebuilt = balance.loc[equity_lines].sum()
-gap_equity = largest_gap(equity_rebuilt, balance.loc["Total Shareholders' Equity"])
-
-print(equity_rebuilt.head(5))
-print("Largest gap:", gap_equity)
-""")
-
-md("""
-### Step 3.7: Check the identity everything rests on: assets = liabilities + equity
-
-Do it for all nine years, including the four forecast years, where nothing forces the answer.
-""")
-code("""
-# Assets minus (liabilities + equity), year by year
-balance_gap = balance.loc["TOTAL ASSETS"] - (balance.loc["Total Liabilities"]
-                                             + balance.loc["Total Shareholders' Equity"])
-
-print(balance_gap.round(6))
-""")
-
-md("""
-### Step 3.8: Run the validator's balance-sheet checks
-""")
-code("""
-# The seven balance-sheet identities, on the Validation tab
-bs_checks = vm.balance_sheet_checks(rows, years)
-for check in bs_checks:
-    print("PASS" if check.passed else "FAIL", check.label)
-""")
-
-# =====================================================================
-# PART 4: CASH FLOW STATEMENT
-# =====================================================================
-md("""
-## Part 4: The cash flow statement, and how it ties to the balance sheet
-
-
-""")
-
-md("""
-### Step 4.1: Read the cash flow statement
-""")
-code("""
-# Read the CFS tab: row 4 is the header; the statement ends at row 30
-cash_raw = pd.read_excel(MODEL_PATH, sheet_name="CFS", header=3, index_col=0, nrows=26)
-
-# The same tidying again
-cash_flow = tidy_statement(cash_raw)
-
-print("Shape:", cash_flow.shape)
-cash_flow.head()
-""")
-
-md("""
-### Step 4.2: Rebuild cash from operations
-
-**The indirect method.** Start from net income, add back costs that used no cash (depreciation,
-share-based pay), then adjust for cash tied up in or released from working capital.
-""")
-code("""
-# Net income + D&A + share-based pay + working-capital changes
-operations_rebuilt = (cash_flow.loc["Net income (from IS)"]
-                      + cash_flow.loc["Depreciation & amortization"]
-                      + cash_flow.loc["Share-based compensation"]
-                      + cash_flow.loc["Changes in working capital & other"])
-gap_operations = largest_gap(operations_rebuilt, cash_flow.loc["Cash from operating activities"])
-
-print(operations_rebuilt.head(5))
-print("Largest gap:", gap_operations)
-""")
-
-md("""
-### Step 4.3: Rebuild the net change in cash and the ending cash
-""")
-code("""
-# The three sections together
-net_change_rebuilt = (cash_flow.loc["Cash from operating activities"]
-                      + cash_flow.loc["Cash from investing activities"]
-                      + cash_flow.loc["Cash from financing activities"])
-gap_net_change = largest_gap(net_change_rebuilt, cash_flow.loc["Net change in cash"])
-
-# Ending cash = beginning cash + net change
-ending_rebuilt = cash_flow.loc["Cash & equivalents, beginning"] + cash_flow.loc["Net change in cash"]
-gap_ending = largest_gap(ending_rebuilt, cash_flow.loc["Cash & equivalents, ending"])
-
-print("Largest gap, net change:", gap_net_change)
-print("Largest gap, ending cash:", gap_ending)
-""")
-
-md("""
-### Step 4.4: Tie each year's beginning cash to last year's ending cash
-
-If this breaks, the years are not linked, only placed side by side.
-""")
-code("""
-# Ending cash of each year except the last, and beginning cash of each year except the first
-ending_cash = cash_flow.loc["Cash & equivalents, ending"]
-beginning_cash = cash_flow.loc["Cash & equivalents, beginning"]
-
-roll_forward_gaps = []
-for i in range(len(ending_cash) - 1):
-    roll_forward_gaps.append(float(ending_cash.iloc[i] - beginning_cash.iloc[i + 1]))
-
-print(len(roll_forward_gaps), "year pairs; gaps:", roll_forward_gaps)
-""")
-
-md("""
-### Step 4.5: Tie ending cash to the balance sheet, and explain the gap
-
-**Restricted cash.** Cash a company holds but cannot freely use, for example cash pledged as
-collateral. Under US accounting rules (FASB Accounting Standards Update 2016-18) the cash flow statement
-reconciles to cash *including* restricted cash, while the balance-sheet line excludes it. Apple's
-statements for fiscal 2021 to 2023 show that difference; from fiscal 2024 the two agree.
-""")
-code("""
-# Ending cash on the cash flow statement minus cash on the balance sheet
-cash_tie_gap = cash_flow.loc["Cash & equivalents, ending"] - balance.loc["Cash & cash equivalents"]
-
-print(cash_tie_gap)
-""")
-
-md("""
-### Step 4.6: Run the validator's cash-flow and cross-statement checks
-
-The validator reports the restricted-cash tie as **advisory**: it is printed as a NOTE and does not fail the
-run, because the gap comes from how the filing presents cash, not from an arithmetic error.
-""")
-code("""
-# Five cash-flow identities and two ties between statements
-cf_checks = vm.cash_flow_checks(rows, years)
-tie_checks = vm.cross_statement_checks(rows, years)
-for check in cf_checks + tie_checks:
-    if check.passed:
-        status = "PASS"
-    elif check.advisory:
-        status = "NOTE"
-    else:
-        status = "FAIL"
-    print(status, check.label)
-""")
-
-md("""
-### Step 4.7: Count the identities, and check the copy against the statements
-
-Add up the hard checks (advisory notes excluded). Then run the step the validator was built around: the
-Validation tab is a *copy* of the statements, so every identity above could pass on a copy that no longer
-matches the real statements. The transcription check reads the `IS`, `BS` and `CFS` cells each Validation
-row was copied from and compares them, year by year.
-
-
-""")
-code("""
-# Every identity check from Parts 2 to 4, without the advisory one
-identity_checks = []
-for check in is_checks + bs_checks + cf_checks + tie_checks:
-    if not check.advisory:
-        identity_checks.append(check)
-
-# The source cell behind each Validation row comes from the formulas, so open a second copy with formulas
-wb_formulas = openpyxl.load_workbook(MODEL_PATH, data_only=False)
-links = vm.read_source_links(wb_formulas["Validation"])
-transcription_checks = vm.build_transcription_checks(wb, links, years)
-
-identities_passed = 0
-for check in identity_checks:
-    if check.passed:
-        identities_passed += 1
-lines_passed = 0
-for check in transcription_checks:
-    if check.passed:
-        lines_passed += 1
-
-print(f"{identities_passed} of {len(identity_checks)} accounting identities matched")
-print(f"{lines_passed} of {len(transcription_checks)} line items match their source cells")
-""")
-
-md("""
-### Step 4.8: Rebuild the ratios
-
-The `Ratios` tab holds 19 ratios (margins, returns, leverage). The validator rebuilds each from the traced
-line items, so a ratio that passes rests on the 10-K figures.
-""")
-code("""
-# The 19 ratio checks
-ratio_checks = vm.build_ratio_checks(wb, rows, years)
-ratios_passed = 0
-for check in ratio_checks:
-    if check.passed:
-        ratios_passed += 1
-
-print(f"{ratios_passed} of {len(ratio_checks)} ratios rebuilt and matched")
-print([check.label for check in ratio_checks[:4]])
-""")
-md("""
-The statements are now proven to add up and to match their sources. From here on, any disagreement with the
-valuation has to be about the assumptions, not the arithmetic.
-""")
-
-# =====================================================================
-# PART 5: BUILD THE VALUATION
-# =====================================================================
-md("""
-## Part 5: Build the valuation
-
-**A discounted cash flow (DCF) valuation.** A business is worth the cash it will produce, with
-each future year's cash shrunk ("discounted") because a dollar later is worth less than a dollar now. The
-rate used to shrink it is the return investors require. Source for the method: Damodaran, *Investment
-Valuation* (Wiley, 3rd edition), chapters on free cash flow to the firm.
-
-I build it in this order: the discount rate, a naive baseline, the free cash flow for each forecast
-year, the discounting, the value after the forecast, and finally the value per share.
-""")
-
-md("""
-### Step 5.1: Read the valuation inputs
-
-The inputs sit on the Assumptions tab. `validate_model.py` names each cell it reads (for example
-`RISK_FREE_RATE = "B45"`), so use the same names here.
-""")
-code("""
-# The Assumptions tab
-assumptions = wb["Assumptions"]
-
-# Each input, read from the cell the validator names
-inputs = {
-    "risk-free rate": assumptions[vm.RISK_FREE_RATE].value,
-    "equity risk premium": assumptions[vm.EQUITY_RISK_PREMIUM].value,
-    "beta": assumptions[vm.BETA].value,
-    "pre-tax cost of debt": assumptions[vm.PRE_TAX_COST_OF_DEBT].value,
-    "tax rate (for WACC)": assumptions[vm.WACC_TAX_RATE].value,
-    "debt share of capital": assumptions[vm.TARGET_DEBT_TO_CAPITAL].value,
-    "terminal growth": assumptions[vm.TERMINAL_GROWTH].value,
-    "diluted shares (millions)": assumptions[vm.DILUTED_SHARES].value,
-    "share price on 28 Sep 2026": assumptions[vm.REFERENCE_PRICE].value,
-    "active scenario": assumptions[vm.ACTIVE_SCENARIO].value,
+gaps = {
+    "Revenue = products + services":
+        income.loc["Products revenue"] + income.loc["Services revenue"] - income.loc["Total revenue"],
+    "Gross profit = revenue - cost of sales":
+        income.loc["Total revenue"] - income.loc["Total cost of sales"] - income.loc["Gross profit"],
+    "Operating income = gross profit - operating expenses":
+        income.loc["Gross profit"] - income.loc["Total operating expenses"] - income.loc["Operating income"],
+    "Net income = pre-tax income - tax":
+        income.loc["Pre-tax income"] - income.loc["Income tax expense"] - income.loc["NET INCOME"],
+    "Assets = liabilities + equity":
+        balance.loc["TOTAL ASSETS"] - balance.loc["Total Liabilities"] - balance.loc["Total Shareholders' Equity"],
+    "Ending cash = beginning cash + change":
+        cash.loc["Cash & equivalents, beginning"] + cash.loc["Net change in cash"] - cash.loc["Cash & equivalents, ending"],
+    "Cash flow statement cash = balance sheet cash":
+        cash.loc["Cash & equivalents, ending"] - balance.loc["Cash & cash equivalents"],
 }
-
-pd.Series(inputs, name="value").to_frame()
-""")
-
-md("""
-### Step 5.2: Cost of equity
-
-**The capital asset pricing model (CAPM).** The return shareholders require is the risk-free rate
-plus a premium for owning shares, scaled by beta, a measure of how much the stock moves with the market
-(1.0 = moves with it). Formula: cost of equity = risk-free rate + beta x equity risk premium.
-""")
-code("""
-# 4.5% + 1.1 x 5.0%
-cost_of_equity = inputs["risk-free rate"] + inputs["beta"] * inputs["equity risk premium"]
-
-print(f"Cost of equity: {cost_of_equity:.2%}")
-""")
-
-md("""
-### Step 5.3: After-tax cost of debt
-
-Interest is tax-deductible, so a 4.0% borrowing rate costs Apple less after tax.
-""")
-code("""
-# 4.0% x (1 - 15%)
-after_tax_cost_of_debt = inputs["pre-tax cost of debt"] * (1 - inputs["tax rate (for WACC)"])
-
-print(f"After-tax cost of debt: {after_tax_cost_of_debt:.2%}")
-""")
-
-md("""
-### Step 5.4: The discount rate (WACC)
-
-**Weighted average cost of capital (WACC).** The blended return required by everyone who funds
-the business, shareholders and lenders, weighted by their share of the capital: here 90% equity and 10%
-debt.
-""")
-code("""
-# The weights
-debt_weight = inputs["debt share of capital"]
-equity_weight = 1 - debt_weight
-
-# 90% x 10.0% + 10% x 3.4%
-wacc = equity_weight * cost_of_equity + debt_weight * after_tax_cost_of_debt
-
-print(f"WACC: {wacc:.2%}")
-print(f"Workbook's own WACC, cell {vm.WACC_CELL}: {assumptions[vm.WACC_CELL].value:.2%}")
-""")
-
-md("""
-### Step 5.5: Net cash at the valuation date
-
-**Net cash.** Cash and marketable securities minus all debt. Apple holds more cash than debt, so
-the shareholders own this surplus on top of the business. Use the FY2026E balance sheet: fiscal 2026 ended
-on 26 Sep 2026, two days before the valuation date of 28 Sep 2026.
-""")
-code("""
-# The FY2026E column of the balance sheet
-fy26 = balance["FY2026E"]
-
-# Cash and both kinds of marketable securities
-cash_and_securities = (fy26["Cash & cash equivalents"] + fy26["Short-term marketable securities"]
-                       + fy26["Long-term marketable securities"])
-# Commercial paper and both kinds of term debt
-total_debt = fy26["Commercial paper"] + fy26["Current portion of LT debt"] + fy26["Long-term debt"]
-# The surplus
-net_cash = cash_and_securities - total_debt
-
-print(f"Cash and securities: {cash_and_securities:,.1f}")
-print(f"Total debt:          {total_debt:,.1f}")
-print(f"Net cash:            {net_cash:,.1f} million dollars")
-""")
-
-md("""
-### Step 5.6: Free cash flow, part 1: NOPAT
-
-**Unlevered free cash flow.** The cash the business throws off before paying lenders:
-NOPAT + depreciation - capital spending - money tied up in working capital. "Unlevered" means it ignores how
-the business is financed, which is why it is discounted at the WACC.
-
-**NOPAT (net operating profit after tax).** Operating income taxed as if the company had no debt.
-""")
-code("""
-# The four forecast years
-FORECAST = ["FY2026E", "FY2027E", "FY2028E", "FY2029E"]
-
-# The scenario tax rate for each forecast year, Assumptions row 25, columns G to J
-tax_rates = []
-for column in vm.STATEMENT_COLUMNS:
-    tax_rates.append(assumptions[f"{column}25"].value)
-
-# Operating income x (1 - tax rate), year by year
-nopat = []
-for year, tax_rate in zip(FORECAST, tax_rates):
-    nopat.append(float(income.loc["Operating income", year] * (1 - tax_rate)))
-
-print("Tax rates:", tax_rates)
-for year, value in zip(FORECAST, nopat):
-    print(f"NOPAT {year}: {value:,.1f}")
-""")
-
-md("""
-### Step 5.7: Free cash flow, part 2: add depreciation, take off capital spending
-
-Depreciation is a cost on the income statement but uses no cash, so add it back. Capital expenditure
-(capex) is cash spent on equipment; the cash flow statement already shows it as a negative number.
-""")
-code("""
-# D&A and capex for the four forecast years, from the cash flow statement
-depreciation = cash_flow.loc["Depreciation & amortization", FORECAST]
-capex = cash_flow.loc["Capital expenditures", FORECAST]
-
-print(pd.DataFrame({"D&A": depreciation, "Capex": capex}).round(1))
-""")
-
-md("""
-### Step 5.8: Free cash flow, part 3: the change in working capital, from the balance sheet
-
-**Working capital.** Money tied up in running the business day to day: receivables and inventory
-use cash, while bills Apple has not yet paid (payables) and customer prepayments (deferred revenue) supply
-it. When assets in this group grow, cash goes out; when liabilities grow, cash comes in.
-
-I build it from the balance sheet for one year first, then all four.
-""")
-code("""
-# The working-capital lines on each side
-wc_asset_lines = ["Accounts receivable, net", "Inventory", "Vendor non-trade receivables",
-                  "Other current assets", "Other non-current assets"]
-wc_liability_lines = ["Accounts payable", "Other current liabilities", "Deferred revenue",
-                      "Other non-current liabilities"]
-
-# FY2026E against FY2025A
-asset_movement_fy26 = (balance.loc[wc_asset_lines, "FY2026E"] - balance.loc[wc_asset_lines, "FY2025A"]).sum()
-liability_movement_fy26 = (balance.loc[wc_liability_lines, "FY2026E"]
-                           - balance.loc[wc_liability_lines, "FY2025A"]).sum()
-# More assets use cash (minus), more liabilities supply it (plus)
-wc_change_fy26 = -asset_movement_fy26 + liability_movement_fy26
-
-print(f"Assets moved by      {asset_movement_fy26:,.1f}")
-print(f"Liabilities moved by {liability_movement_fy26:,.1f}")
-print(f"Cash from working capital, FY2026E: {wc_change_fy26:,.1f}")
-""")
-
-md("""
-### Step 5.9: Use the validator's tested function for all four years
-
-`vm.working_capital_change` does the same thing, for every forecast year. I compare its first year
-with mine, and all four with the cash flow statement.
-""")
-code("""
-# All four years, from the balance-sheet tab
-wc_change = vm.working_capital_change(wb["BS"])
-
-# What the cash flow statement shows
-wc_on_cash_flow = cash_flow.loc["Changes in working capital & other", FORECAST]
-
-print("From the balance sheet:  ", [round(value, 1) for value in wc_change])
-print("On the cash flow statement:", [round(value, 1) for value in wc_on_cash_flow])
-""")
-
-md("""
-### Step 5.10: Free cash flow, put together
-""")
-code("""
-# NOPAT + D&A + capex (already negative) + working capital, year by year
-fcf = []
-for i in range(len(FORECAST)):
-    fcf.append(float(nopat[i] + depreciation.iloc[i] + capex.iloc[i] + wc_change[i]))
-
-# The DCF tab's own free cash flow, row 13, columns B to E
-dcf_tab = wb["DCF"]
-fcf_on_dcf_tab = []
-for column in vm.DCF_COLUMNS:
-    fcf_on_dcf_tab.append(dcf_tab[f"{column}13"].value)
-
-# Side by side
-fcf_table = pd.DataFrame({"my FCF": fcf, "DCF tab": fcf_on_dcf_tab}, index=FORECAST)
-fcf_table.round(1)
-""")
-code("""
-assert (fcf_table["my FCF"] - fcf_table["DCF tab"]).abs().max() < TOLERANCE, fcf_table
-assert abs(fcf[3] - 148534.135) < 0.01, fcf[3]
-print("Free cash flow matches the DCF tab in all four years.")
-""")
-
-md("""
-### Step 5.11: A naive baseline
-
-Before the full DCF, set a simple yardstick, to show what the more careful build adds.
-
-**Baseline:** treat FY2027E's free cash flow (the first full year after the valuation date) as if it
-continued at the same level forever, with no growth, and discount it at the WACC.
-
-**A perpetuity.** A cash flow C paid every year forever is worth C / r today, at discount rate r.
-""")
-code("""
-# No-growth perpetuity on FY2027E cash flow, plus net cash
-baseline_business_value = fcf[1] / wacc
-baseline_price = (baseline_business_value + net_cash) / inputs["diluted shares (millions)"]
-
-print(f"Baseline value of the business: {baseline_business_value:,.0f} million dollars")
-print(f"Baseline value per share: ${baseline_price:,.2f} against a price of ${inputs['share price on 28 Sep 2026']:,.2f}")
+largest_gap = {}
+for rule, gap in gaps.items():
+    largest_gap[rule] = gap.abs().max()
+print(pd.Series(largest_gap).round(1).to_string())
+print()
+print("Cash gap by year:", gaps["Cash flow statement cash = balance sheet cash"].round(0).astype(int).to_dict())
 """)
 md("""
-Even with no growth at all, Apple's cash flow supports a value in the region of $96 a share. The question
-for the rest of Part 5 is how much growth adds.
+Only the last rule fails, and only for 2021 to 2023. In those years Apple's cash flow statement included restricted cash,
+which the balance sheet lists elsewhere. I kept both figures as filed.
 """)
 
+# ---------------------------------------------------------------- 2
 md("""
-### Step 5.12: How far away is each cash flow?
-
-Count the years from the valuation date (28 Sep 2026) to each fiscal year-end.
-
-
+## 2. What the last five years show
 """)
 code("""
-# The valuation date, and each forecast year-end from the DCF tab, row 14
-valuation_date = assumptions[vm.VALUATION_DATE].value
-periods = []
-for column in vm.DCF_COLUMNS:
-    year_end = dcf_tab[f"{column}14"].value
-    periods.append((year_end - valuation_date).days / 365.25)
+fig, (left, right) = plt.subplots(1, 2, figsize=(11, 3.8))
 
-print("Valuation date:", valuation_date.date())
-print("Years to each year-end:", [round(t, 4) for t in periods])
-""")
+# Sales by segment, reported years only
+reported = YEARS[:5]
+products = income.loc["Products revenue", reported] / 1000
+services = income.loc["Services revenue", reported] / 1000
+left.bar(reported, products, color="#9aa5b1", label="Products")
+left.bar(reported, services, bottom=products, color="#1f5f8b", label="Services")
+left.set_title("Sales, $ billions")
+left.legend(frameon=False, loc="upper left", ncol=2)
+left.set_ylim(0, 500)
 
-md("""
-### Step 5.13: Discount each forecast year
-
-**A discount factor.** 1 / (1 + WACC) to the power of the years. At 9.34%, a dollar three years
-away is worth about 76 cents today.
-""")
-code("""
-# Discount factor and present value of each year that ends after the valuation date
-discount_factors = []
-present_values = []
-for cash, t in zip(fcf, periods):
-    if t > 0:
-        factor = 1 / (1 + wacc) ** t
-    else:
-        factor = 0.0
-    discount_factors.append(factor)
-    present_values.append(float(cash * factor))
-
-# Their sum
-pv_forecast = sum(present_values)
-
-for year, factor, value in zip(FORECAST, discount_factors, present_values):
-    print(f"{year}: discount factor {factor:.4f}, present value {value:,.1f}")
-print(f"Sum: {pv_forecast:,.1f} million dollars")
-""")
-
-md("""
-### Step 5.14: The terminal value
-
-The forecast stops after FY2029E, but Apple does not. Value everything after it in one number.
-
-**The Gordon growth formula.** If cash flow grows at a steady rate g forever, its value one year
-before the next payment is C x (1 + g) / (WACC - g). It is valued at the FY2029E year-end and then
-discounted back like any other cash flow. Source: Damodaran, *Investment Valuation*, on stable-growth
-models.
-""")
-code("""
-# Next year's cash flow, valued as a growing perpetuity at the FY2029E year-end
-growth = inputs["terminal growth"]
-terminal_value_at_2029 = fcf[3] * (1 + growth) / (wacc - growth)
-
-# Brought back to the valuation date
-pv_terminal = terminal_value_at_2029 / (1 + wacc) ** periods[3]
-
-print(f"Terminal value at FY2029E year-end: {terminal_value_at_2029:,.1f}")
-print(f"Discounted to today:               {pv_terminal:,.1f}")
-""")
-
-md("""
-### Step 5.15: Enterprise value, and how much of it is the terminal value
-
-**Enterprise value.** The value of the whole business, to lenders and shareholders together.
-""")
-code("""
-# Forecast years plus the terminal value
-enterprise_value = pv_forecast + pv_terminal
-
-# The share that rests on the years after FY2029E
-terminal_share = pv_terminal / enterprise_value
-
-print(f"Enterprise value: ${enterprise_value / 1e6:,.2f}tn")
-print(f"Terminal value share: {terminal_share:.0%}")
-""")
-
-md("""
-### Step 5.16: Equity value and value per share
-
-**Equity value.** What belongs to shareholders: enterprise value plus net cash (Apple has more cash
-than debt). Divide by the diluted share count (shares including options that will become shares) to get the
-value per share.
-""")
-code("""
-# Business plus net cash
-equity_value = enterprise_value + net_cash
-# Per share
-price = equity_value / inputs["diluted shares (millions)"]
-
-print(f"Equity value: ${equity_value / 1e6:,.2f}tn")
-print(f"Value per share: ${price:,.2f}")
-print(f"DCF tab, cell B26: ${dcf_tab['B26'].value:,.2f}")
-""")
-code("""
-assert abs(price - dcf_tab["B26"].value) < 0.01, (price, dcf_tab["B26"].value)
-assert f"{price:,.2f}" == "139.50", price
-print("Value per share is $139.50, matching the workbook.")
-""")
-
-md("""
-### Step 5.17: Evaluate the result against the market and the baseline
-""")
-code("""
-# The market price and what it implies for the whole company
-market_price = inputs["share price on 28 Sep 2026"]
-market_value = market_price * inputs["diluted shares (millions)"]
-upside = price / market_price - 1
-
-# A small comparison table
-comparison = pd.DataFrame({
-    "value per share": [baseline_price, price, market_price],
-}, index=["Baseline (no growth)", "DCF, Base case", "Market price"])
-
-print(f"DCF against the market: {upside:.1%}")
-print(f"Market value ${market_value / 1e6:,.2f}tn against equity value ${equity_value / 1e6:,.2f}tn: "
-      f"a gap of ${(market_value - equity_value) / 1e6:,.2f}tn")
-comparison.round(2)
-""")
-md("""
-Growth at the model's rates lifts the value from the baseline's $96 or so to $139.50, but the market price
-is still more than twice that. The market is paying about $2.98tn more than the Base case supports.
-""")
-
-md("""
-### Step 5.18: Run the validator's valuation checks
-
-`vm.build_dcf_checks` rebuilds 23 valuation figures, including the ones I built above, and compares each
-with the workbook.
-""")
-code("""
-# The 23 valuation checks, and the validator's own summary figures
-dcf_checks, validator_dcf = vm.build_dcf_checks(wb)
-valuation_passed = 0
-for check in dcf_checks:
-    if check.passed:
-        valuation_passed += 1
-
-print(f"{valuation_passed} of {len(dcf_checks)} valuation figures rebuilt and matched")
-print(f"Validator's price: ${validator_dcf['price']:,.2f}; mine: ${price:,.2f}")
-""")
-code("""
-assert (valuation_passed, len(dcf_checks)) == (23, 23), (valuation_passed, len(dcf_checks))
-assert abs(validator_dcf["price"] - price) < 1e-9, "my price differs from the validator's"
-print("23 of 23, and my build gives the validator's price to the cent.")
-""")
-
-# =====================================================================
-# PART 6: STRESS THE VALUATION
-# =====================================================================
-md("""
-## Part 6: Stress the valuation
-
-A single number hides how fragile it is. Here I move the two inputs that matter most, the discount rate
-and terminal growth, and then turn the question round: what discount rate does the market price imply?
-""")
-
-md("""
-### Step 6.1: Use the tested pricing function
-
-`vm._dcf_price` packs Steps 5.13 to 5.16 into one function of WACC and growth. Confirm it gives my price
-before using it for many combinations.
-""")
-code("""
-# The tested function, with the Base inputs
-shares = inputs["diluted shares (millions)"]
-check_price = vm._dcf_price(fcf, periods, wacc, growth, net_cash, shares)
-
-print(f"Function: ${check_price:,.2f}   My build: ${price:,.2f}")
-""")
-
-md("""
-### Step 6.2: A sensitivity grid
-
-
-""")
-code("""
-# Half-point steps either side of the Base inputs
-steps = [-0.01, -0.005, 0.0, 0.005, 0.01]
-
-# One row per WACC, one column per growth rate
-grid_rows = {}
-for wacc_step in steps:
-    row = {}
-    for growth_step in steps:
-        row[f"g {growth + growth_step:.1%}"] = vm._dcf_price(
-            fcf, periods, wacc + wacc_step, growth + growth_step, net_cash, shares)
-    grid_rows[f"WACC {wacc + wacc_step:.2%}"] = row
-grid = pd.DataFrame(grid_rows).T
-
-grid.round(2)
-""")
-code("""
-# Centre cell, and every cell against the workbook's grid (DCF tab B34:F38)
-assert abs(grid.iloc[2, 2] - price) < 1e-9, grid.iloc[2, 2]
-workbook_columns = ["B", "C", "D", "E", "F"]
-for i in range(5):
-    for j in range(5):
-        workbook_value = dcf_tab[f"{workbook_columns[j]}{34 + i}"].value
-        assert abs(grid.iloc[i, j] - workbook_value) < 0.01, (i, j, grid.iloc[i, j], workbook_value)
-print("All 25 cells match the workbook's grid.")
-""")
-
-md("""
-### Step 6.3: The range a committee would quote
-
-Half a point either way on both inputs gives the range used on the football-field chart in the README.
-""")
-code("""
-# Higher WACC with lower growth gives the low end; the reverse gives the high end
-low_end = grid.iloc[3, 1]
-high_end = grid.iloc[1, 3]
-
-print(f"DCF range: ${low_end:,.2f} to ${high_end:,.2f}, mid-point ${price:,.2f}")
-""")
-
-md("""
-### Step 6.4: Plot value against the discount rate
-
-Draw the value per share for discount rates from 5% to 11%, with the market price as a line.
-""")
-code("""
-# Discount rates from 5.0% to 11.0% in quarter-point steps
-wacc_values = []
-prices_at_wacc = []
-rate = 0.05
-while rate <= 0.11 + 1e-9:
-    wacc_values.append(rate)
-    prices_at_wacc.append(vm._dcf_price(fcf, periods, rate, growth, net_cash, shares))
-    rate += 0.0025
-
-# The curve, the market price, and the Base point
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot([value * 100 for value in wacc_values], prices_at_wacc, label="DCF value per share")
-ax.axhline(market_price, color="red", linestyle="--", label=f"Market price ${market_price:,.2f}")
-ax.scatter([wacc * 100], [price], color="black", zorder=3, label=f"Base: {wacc:.2%}, ${price:,.2f}")
-ax.set_xlabel("Discount rate (WACC), %")
-ax.set_ylabel("Value per share, $")
-ax.set_title("Apple: value per share against the discount rate (terminal growth 2.5%)")
-ax.legend()
+# What each segment keeps after direct costs
+product_margin = 1 - income.loc["Cost of products", reported] / income.loc["Products revenue", reported]
+service_margin = 1 - income.loc["Cost of services", reported] / income.loc["Services revenue", reported]
+right.plot(reported, product_margin * 100, color="#9aa5b1", marker="o", label="Products")
+right.plot(reported, service_margin * 100, color="#1f5f8b", marker="o", label="Services")
+right.set_title("Gross margin, % of sales")
+right.set_ylim(0, 100)
+right.legend(frameon=False, loc="center right")
+for ax in (left, right):
+    ax.spines[["top", "right"]].set_visible(False)
 plt.tight_layout()
 plt.show()
 
-print(len(wacc_values), "discount rates plotted")
+profit = income.loc["Operating income"]
+history_growth = (profit["2025"] / profit["2021"]) ** (1 / 4) - 1
+print(f"Services share of sales: {services['2021'] / (products['2021'] + services['2021']):.1%} in 2021, "
+      f"{services['2025'] / (products['2025'] + services['2025']):.1%} in 2025")
+print(f"Services margin in 2025: {service_margin['2025']:.1%}, products {product_margin['2025']:.1%}")
+print(f"Operating profit growth, 2021 to 2025: {history_growth:.1%} a year")
 """)
 md("""
-The curve crosses the market price at a discount rate well below the model's 9.34%. The next step finds
-exactly where.
+Product sales barely moved. Services grew every year and keep about twice as much of each dollar, so most of my forecast profit
+growth comes from Services: 10.5% a year, against about 3% for products.
 """)
 
+# ---------------------------------------------------------------- 3
 md("""
-### Step 6.5: The reverse DCF, by trial first
+## 3. Was my forecast any good?
 
-**A reverse DCF.** Instead of asking what the shares are worth at a given discount rate, ask what
-discount rate makes the same cash flows worth the market price. A lower rate means investors accept a
-lower return. Try a few rates by hand first.
+Apple has since reported fiscal 2026, so I can mark my own work. The figures come from the SEC's data for the 10-K filed on
+3 November 2026. "Cash after equipment" is cash from operations less spending on equipment.
 """)
 code("""
-# A few trial rates, and the price each gives
-trial_rates = [0.0934, 0.08, 0.07, 0.06, 0.055, 0.0525]
-for trial_rate in trial_rates:
-    trial_price = vm._dcf_price(fcf, periods, trial_rate, growth, net_cash, shares)
-    print(f"WACC {trial_rate:.2%}: ${trial_price:,.2f}")
+reported_2026 = pd.read_csv(REPO / "Apple" / "Source_filings" / "fy2026_reported.csv", index_col="line")["value"]
+reported_cash = reported_2026["Cash from operating activities"] - reported_2026["Capital expenditures"]
+
+forecast_check = pd.DataFrame({
+    "My forecast": [income.loc["Total revenue", "2026E"], income.loc["Operating income", "2026E"],
+                    income.loc["NET INCOME", "2026E"],
+                    cash.loc["Cash from operating activities", "2026E"] + cash.loc["Capital expenditures", "2026E"]],
+    "Apple reported": [reported_2026["Total revenue"], reported_2026["Operating income"],
+                       reported_2026["Net income"], reported_cash],
+}, index=["Sales", "Operating profit", "Net profit", "Cash after equipment"])
+forecast_check["Difference, %"] = (forecast_check["Apple reported"] / forecast_check["My forecast"] - 1) * 100
+
+print(f"Sales growth: I forecast {income.loc['Total revenue', '2026E'] / income.loc['Total revenue', '2025'] - 1:.1%}, "
+      f"Apple reported {reported_2026['Total revenue'] / income.loc['Total revenue', '2025'] - 1:.1%}")
+print(f"Operating profit growth: Apple reported "
+      f"{reported_2026['Operating income'] / income.loc['Operating income', '2025'] - 1:.1%}")
+print(f"Sales already public on the valuation date (nine months): "
+      f"{reported_2026['Revenue in the first nine months']:,.0f}")
+forecast_check.round({"My forecast": 0, "Apple reported": 0, "Difference, %": 1})
 """)
 code("""
-# 5.5% gives less than the market price, 5.25% gives more
-price_at_550 = vm._dcf_price(fcf, periods, 0.055, growth, net_cash, shares)
-price_at_525 = vm._dcf_price(fcf, periods, 0.0525, growth, net_cash, shares)
-assert price_at_550 < market_price < price_at_525, (price_at_550, price_at_525)
-print("The answer lies between 5.25% and 5.5%.")
-""")
-
-md("""
-### Step 6.6: The reverse DCF, solved
-
-`vm.solve_implied_wacc` does the trial-and-error properly, by bisection: it halves the gap between a rate
-that gives too high a price and one that gives too low a price, 200 times.
-""")
-code("""
-# The rate at which the DCF equals $338.40
-implied_wacc = vm.solve_implied_wacc(fcf, periods, growth, net_cash, shares, market_price)
-price_at_implied = vm._dcf_price(fcf, periods, implied_wacc, growth, net_cash, shares)
-
-print(f"Implied WACC: {implied_wacc:.2%}  (model: {wacc:.2%})")
-print(f"That is {implied_wacc - inputs['risk-free rate']:.2%} above the model's {inputs['risk-free rate']:.1%} risk-free rate")
-print(f"Price at that rate: ${price_at_implied:,.2f}")
-""")
-
-md("""
-### Step 6.7: The Bear and Bull scenarios
-
-
-""")
-code("""
-# The recorded values on the DCF tab, row 68
-scenario_prices = pd.Series({
-    "Bear": dcf_tab["B68"].value,
-    "Base": price,
-    "Bull": dcf_tab["D68"].value,
-})
-
-# One bar per scenario, with the market price as a line
-ax = scenario_prices.plot(kind="bar", figsize=(6, 4), color=["#b0b0b0", "#4c72b0", "#b0b0b0"], rot=0)
-ax.axhline(market_price, color="red", linestyle="--", label=f"Market price ${market_price:,.2f}")
-ax.set_ylabel("Value per share, $")
-ax.set_title("Value per share by scenario")
-ax.legend()
+fig, ax = plt.subplots(figsize=(8, 3.8))
+positions = range(len(forecast_check))
+for i in positions:
+    mine = forecast_check["My forecast"].iloc[i] / 1000
+    theirs = forecast_check["Apple reported"].iloc[i] / 1000
+    ax.bar(i - 0.2, mine, width=0.38, color="#9aa5b1", label="My forecast" if i == 0 else None)
+    ax.bar(i + 0.2, theirs, width=0.38, color="#1f5f8b", label="Apple reported" if i == 0 else None)
+    ax.text(i - 0.2, mine + 6, f"{mine:,.0f}", ha="center", fontsize=9)
+    ax.text(i + 0.2, theirs + 6, f"{theirs:,.0f}", ha="center", fontsize=9)
+ax.set_xticks(list(positions), forecast_check.index)
+ax.set_title("Fiscal 2026: my forecast against what Apple reported, $ billions", loc="left")
+ax.set_yticks([])
+ax.spines[["top", "right", "left"]].set_visible(False)
+ax.legend(frameon=False)
 plt.tight_layout()
+plt.savefig(REPO / "images" / "forecast_vs_reported.png", dpi=150)
 plt.show()
-
-print(scenario_prices.round(2))
+""")
+md("""
+I was too low on sales and profit, and too high on cash. I also made an avoidable mistake. Nine months of these sales were already
+public on 28 September, and they left only $72.5 billion for the last quarter to reach my forecast. Apple sold $102.5 billion in that
+quarter a year earlier. I should have updated 2026 before valuing the company. Section 5 shows what difference it makes.
 """)
 
-# =====================================================================
-# PART 7: COMMUNICATE RESULTS
-# =====================================================================
+# ---------------------------------------------------------------- 4
 md("""
-## Part 7: Communicate Results
-""")
+## 4. Value the cash
 
-md("""
-### Step 7.1: Where the value per share comes from
+A **discounted cash flow** adds up the cash a business should produce, and counts later cash for less because buyers have to wait
+for it and may not get it.
 
-Split the $139.50 into its parts: each forecast year's discounted cash, the terminal value and net cash. A
-horizontal bar chart shows at a glance which part carries the value.
+First, the return a buyer should ask for. It blends what shareholders want (a safe rate plus a premium for risk) and what lenders
+charge.
 """)
 code("""
-# Each part, per share
-parts = {}
-for year, value in zip(FORECAST, present_values):
-    if value > 0:
-        parts[f"Cash flow {year}"] = value / shares
-parts["Terminal value (after FY2029E)"] = pv_terminal / shares
-parts["Net cash"] = net_cash / shares
-parts_per_share = pd.Series(parts).sort_values()
+inputs = openpyxl.load_workbook(WORKBOOK, data_only=True)["Assumptions"]
+safe_rate = inputs["B45"].value
+risk_premium = inputs["B46"].value
+beta = inputs["B47"].value
+loan_rate = inputs["B49"].value
+tax_rate = inputs["B50"].value
+debt_share = inputs["B52"].value
+long_run_growth = inputs["B55"].value
+shares = inputs["B58"].value
+market_price = inputs["B59"].value
 
-# Horizontal bars, largest at the top
-ax = parts_per_share.plot(kind="barh", figsize=(8, 3.5), color="#4c72b0")
-ax.set_xlabel("Dollars per share")
-ax.set_title(f"What makes up the ${price:,.2f} Base-case value")
+# Shareholders: safe rate plus a premium scaled by how much Apple moves with the market
+shareholder_return = safe_rate + beta * risk_premium
+# Lenders: interest reduces tax, so it costs less than the headline rate
+lender_return = loan_rate * (1 - tax_rate)
+required_return = (1 - debt_share) * shareholder_return + debt_share * lender_return
+
+print(f"Shareholders {shareholder_return:.1%}, lenders {lender_return:.1%}, blended {required_return:.2%}")
+""")
+md("""
+Next, the cash itself. I start from operating profit, take off tax, add back depreciation (a cost that uses no cash), then subtract
+new equipment and add cash released by day-to-day operations.
+""")
+code("""
+forecast_years = ["2026E", "2027E", "2028E", "2029E"]
+
+cash_build = pd.DataFrame({
+    "Operating profit after tax": income.loc["Operating income"] * (1 - income.loc["Effective tax rate"]),
+    "Depreciation": cash.loc["Depreciation & amortization"],
+    "Equipment bought": cash.loc["Capital expenditures"],
+    "Day-to-day operations": cash.loc["Changes in working capital & other"],
+}).loc[forecast_years]
+cash_build["Free cash flow"] = cash_build.sum(axis=1)
+cash_build.T.round(0)
+""")
+md("""
+Fiscal 2026 ended two days before the valuation date, so its cash is already in the bank and counts as net cash. The other three
+years are discounted. After 2029 I assume cash grows 2.5% a year forever, which gives one "terminal" value for everything later.
+""")
+code("""
+valuation_date = pd.Timestamp("2026-09-28")
+year_ends = pd.to_datetime(["2027-09-25", "2028-09-30", "2029-09-29"])
+years_away = []
+for day in year_ends:
+    years_away.append((day - valuation_date).days / 365.25)
+future_cash = cash_build.loc[["2027E", "2028E", "2029E"], "Free cash flow"].tolist()
+
+# What Apple holds, less what it owes, at the end of fiscal 2026
+holdings = ["Cash & cash equivalents", "Short-term marketable securities", "Long-term marketable securities"]
+debts = ["Commercial paper", "Current portion of LT debt", "Long-term debt"]
+net_cash = balance.loc[holdings, "2026E"].sum() - balance.loc[debts, "2026E"].sum()
+
+
+def value_per_share(cash_flows, required, net_cash, shares, later_growth=(), forever=long_run_growth):
+    # later_growth lists extra yearly growth rates between 2029 and the "forever" stage
+    total = 0
+    for amount, years in zip(cash_flows, years_away):
+        total += amount / (1 + required) ** years
+    amount = cash_flows[-1]
+    years = years_away[-1]
+    for growth in later_growth:
+        amount = amount * (1 + growth)
+        years = years + 1
+        total += amount / (1 + required) ** years
+    terminal = amount * (1 + forever) / (required - forever) / (1 + required) ** years
+    return (total + terminal + net_cash) / shares
+
+
+main_value = value_per_share(future_cash, required_return, net_cash, shares)
+three_years = 0
+for amount, years in zip(future_cash, years_away):
+    three_years += amount / (1 + required_return) ** years
+business_value = main_value * shares - net_cash
+terminal_share = 1 - three_years / business_value
+
+# The same company with no growth at all, as a floor to compare with
+no_growth_value = (future_cash[0] / required_return + net_cash) / shares
+
+excel_value = openpyxl.load_workbook(WORKBOOK, data_only=True)["DCF"]["B26"].value
+assert abs(main_value - excel_value) < 0.01, "the notebook and Excel disagree"
+
+print(f"Cash for 2027 to 2029: ${three_years / 1000:,.0f}bn in today's money")
+print(f"Everything after 2029: ${(business_value - three_years) / 1000:,.0f}bn, or {terminal_share:.0%} of the business")
+print(f"Net cash: ${net_cash / 1000:,.1f}bn")
+print(f"Value per share: ${main_value:.2f}, and Excel says ${excel_value:.2f}")
+print(f"With no growth at all: ${no_growth_value:.2f}")
+
+# Net cash is after my forecast 2026 buybacks, but the share count is the 2025 average from before them
+matched_value = value_per_share(future_cash, required_return, net_cash, income.loc["Diluted shares outstanding (M)", "2026E"])
+print(f"With my forecast 2026 share count instead: ${matched_value:.2f}")
+print(f"Market price: ${market_price:.2f}")
+""")
+md("""
+My rebuild agrees with Excel, so the arithmetic is right. The weak point is that 83% of the value sits after 2029, where I am
+guessing. The rest of the notebook tests that guess.
+
+The share count is also a year older than the net cash. Matching them adds about $3.50, so I left the published figure alone.
+""")
+
+# ---------------------------------------------------------------- 5
+md("""
+## 5. Try to prove it wrong
+
+The result is less than half the market price. Before believing that, I looked for ways my model could be too low.
+
+**The forecast is short.** Cash grows about 6.7% in 2029 and then drops straight to 2.5%. A company does not slow down overnight,
+so I add ten years in which growth fades evenly.
+""")
+code("""
+last_growth = future_cash[2] / future_cash[1] - 1
+
+
+def fading_growth(start, end):
+    # Ten yearly growth rates stepping evenly from the 2029 rate towards the long-run rate
+    rates = []
+    for year in range(1, 11):
+        rates.append(start + (end - start) * year / 11)
+    return rates
+
+
+fade = fading_growth(last_growth, long_run_growth)
+faded_value = value_per_share(future_cash, required_return, net_cash, shares, fade)
+print(f"Growth in 2029: {last_growth:.1%}, fading to {fade[-1]:.1%} in 2039")
+print(f"Value per share with ten more years: ${faded_value:.2f}")
+""")
+md("""
+**The starting point was wrong.** Apple's 2026 profit was 10.8% above my forecast, but its cash was 11.4% below. So I restart the
+forecast both ways: scaled up by profit, and scaled down by cash. Both use Apple's reported net cash and share count.
+
+Profit is the steadier guide, because I had counted on a one-off $18.8 billion of cash from day-to-day operations in 2026. Using it
+assumes cash catches up with profit. The results came out five weeks after the valuation date, so this checks the model. It is not
+an estimate I could have made that day.
+""")
+code("""
+profit_ratio = forecast_check.loc["Operating profit", "Apple reported"] / forecast_check.loc["Operating profit", "My forecast"]
+cash_ratio = (forecast_check.loc["Cash after equipment", "Apple reported"]
+              / forecast_check.loc["Cash after equipment", "My forecast"])
+
+reported_net_cash = (reported_2026["Cash and equivalents"] + reported_2026["Marketable securities (current)"]
+                     + reported_2026["Marketable securities (non-current)"] - reported_2026["Commercial paper"]
+                     - reported_2026["Term debt (current)"] - reported_2026["Term debt (non-current)"])
+reported_shares = reported_2026["Diluted shares"]
+
+
+def scale(cash_flows, ratio):
+    scaled = []
+    for amount in cash_flows:
+        scaled.append(amount * ratio)
+    return scaled
+
+
+profit_scaled_cash = scale(future_cash, profit_ratio)
+restarted_value = value_per_share(profit_scaled_cash, required_return, reported_net_cash, reported_shares)
+cash_scaled_cash = scale(future_cash, cash_ratio)
+restarted_low = value_per_share(cash_scaled_cash, required_return, reported_net_cash, reported_shares)
+print(f"Reported net cash: ${reported_net_cash / 1000:,.1f}bn")
+print(f"Restarted from reported profit: ${restarted_value:.2f}")
+print(f"Restarted from reported cash:   ${restarted_low:.2f}")
+""")
+md("""
+**The required return may be too high.** I used a round 10% for debt. At the market price, debt is a much smaller share of Apple,
+which pushes the return up and the value down. A lower beta (Apple moving less with the market) does the opposite.
+""")
+code("""
+total_debt = balance.loc[debts, "2026E"].sum()
+actual_debt_share = total_debt / (total_debt + market_price * shares)
+actual_mix_return = (1 - actual_debt_share) * shareholder_return + actual_debt_share * lender_return
+actual_mix_value = value_per_share(future_cash, actual_mix_return, net_cash, shares)
+print(f"Debt at {actual_debt_share:.1%} of the total: required return {actual_mix_return:.2%}, value ${actual_mix_value:.2f}")
+
+beta_values = {}
+for test_beta in [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]:
+    test_return = (1 - debt_share) * (safe_rate + test_beta * risk_premium) + debt_share * lender_return
+    beta_values[test_beta] = value_per_share(future_cash, test_return, net_cash, shares)
+print("Value by beta:")
+print(pd.Series(beta_values).round(2).to_string())
+""")
+md("""
+**The assumptions may be wrong together.** The workbook has a cautious and a hopeful case, which change growth, margins, tax and the
+required return at the same time. I switched the workbook to each case, saved its cash flows, and now apply the same two fixes
+to all three: restart from the reported 2026 results, and let growth fade over ten more years.
+""")
+code("""
+cases = pd.read_csv(REPO / "outputs" / "scenario_cash.csv", index_col="case")
+
+rows = []
+for case, row in cases.iterrows():
+    case_cash = [row["cash_2027"], row["cash_2028"], row["cash_2029"]]
+    required = row["required_return"]
+    forever = row["long_run_growth"]
+    as_built = value_per_share(case_cash, required, row["net_cash_2026"], shares, forever=forever)
+    assert abs(as_built - row["excel_value_per_share"]) < 0.01, "the rebuild and Excel disagree"
+
+    # The two fixes, restarting from cash and then from profit
+    case_fade = fading_growth(case_cash[2] / case_cash[1] - 1, forever)
+    by_cash = scale(case_cash, reported_cash / row["cash_after_equipment_2026"])
+    by_profit = scale(case_cash, reported_2026["Operating income"] / row["operating_profit_2026"])
+    rows.append({
+        "Case": case,
+        "Required return": f"{required:.1%}",
+        "As built": as_built,
+        "Fixed, by cash": value_per_share(by_cash, required, reported_net_cash, reported_shares, case_fade, forever),
+        "Fixed, by profit": value_per_share(by_profit, required, reported_net_cash, reported_shares, case_fade, forever),
+    })
+
+case_values = pd.DataFrame(rows).set_index("Case")
+case_values.round(2)
+""")
+code("""
+fig, ax = plt.subplots(figsize=(9, 4.4))
+bars = [("As built", -0.27, "#c9d3db", "Workbook as built"),
+        ("Fixed, by cash", 0, "#7fa8c4", "After two fixes, using Apple's 2026 cash"),
+        ("Fixed, by profit", 0.27, "#1f5f8b", "After two fixes, using Apple's 2026 profit")]
+for column, shift, color, label in bars:
+    for i, value in enumerate(case_values[column]):
+        ax.barh(i + shift, value, height=0.25, color=color, label=label if i == 0 else None)
+        ax.text(value + 4, i + shift, f"${value:,.2f}", va="center", fontsize=9)
+ax.axvline(market_price, color="#b3541e", linestyle="--")
+ax.text(market_price - 4, -0.62, f"Market price ${market_price:.2f}", color="#b3541e", ha="right", fontsize=10)
+ax.set_yticks(range(len(case_values)), ["Cautious case", "Main case", "Hopeful case"])
+ax.set_ylim(2.55, -0.85)
+ax.set_xlim(0, 420)
+ax.set_xticks([])
+ax.set_title("My value of one Apple share", loc="left")
+ax.spines[["top", "right", "bottom"]].set_visible(False)
+ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(0, 0), ncol=1, fontsize=9)
 plt.tight_layout()
+plt.savefig(REPO / "images" / "value_vs_price.png", dpi=150)
 plt.show()
-
-print(parts_per_share.round(2))
-print(f"Total: ${parts_per_share.sum():,.2f}")
 """)
-
 md("""
-### Step 7.2: Compare every figure with the validator's results file
-
-`python validate_model.py --json` writes the validator's figures to `outputs/valuation.json`. Compare each
-figure this notebook built with the matching figure in that file.
-""")
-code("""
-# The validator's results
-with open(VALIDATOR_JSON, encoding="utf-8") as handle:
-    validator = json.load(handle)
-validator_valuation = validator["valuation"]
-
-# This notebook's figures, under the same names
-notebook_valuation = {
-    "cost_of_equity": cost_of_equity,
-    "after_tax_cost_of_debt": after_tax_cost_of_debt,
-    "debt_weight": debt_weight,
-    "wacc": wacc,
-    "terminal_growth": growth,
-    "pv_forecast_cash_flows": pv_forecast,
-    "pv_terminal_value": pv_terminal,
-    "enterprise_value": enterprise_value,
-    "terminal_value_share": terminal_share,
-    "net_cash": net_cash,
-    "equity_value": equity_value,
-    "diluted_shares": shares,
-    "price_per_share": price,
-    "reference_price": market_price,
-    "upside": upside,
-    "market_value": market_value,
-    "market_minus_equity_value": market_value - equity_value,
-    "implied_wacc": implied_wacc,
-    "sensitivity_low_wacc_up_50bp_g_down_50bp": low_end,
-    "sensitivity_high_wacc_down_50bp_g_up_50bp": high_end,
-    "bear_price_recorded": scenario_prices["Bear"],
-    "bull_price_recorded": scenario_prices["Bull"],
-}
-
-# Side by side
-side_by_side = pd.DataFrame({
-    "notebook": pd.Series(notebook_valuation),
-    "validator": pd.Series(validator_valuation).drop("valuation_date"),
-})
-side_by_side["difference"] = side_by_side["notebook"] - side_by_side["validator"]
-side_by_side
-""")
-code("""
-# Every figure agrees to within a billionth of its size
-for name, value in notebook_valuation.items():
-    expected = validator_valuation[name]
-    assert abs(value - expected) <= 1e-9 * max(1.0, abs(expected)), (name, value, expected)
-assert len(notebook_valuation) == len(validator_valuation) - 1, "a validator figure is not compared"
-for mine, theirs in zip(fcf, validator["forecast"]):
-    assert abs(mine - theirs["unlevered_fcf"]) < 1e-6, (mine, theirs)
-print(f"All {len(notebook_valuation)} valuation figures and four cash flows equal the validator's.")
+The two fixes put the main case between $146.47 and $182.23, still well short of $338.40. Only one of the nine bars passes the price: the
+hopeful case, restarted from profit. That case needs Services to grow 14% a year and iPhone sales 6% a year to 2029, and growth
+that fades slowly after that. It also has buyers accepting a 7.8% return instead of 9.3%.
 """)
 
+# ---------------------------------------------------------------- 6
 md("""
-### Step 7.3: Save this notebook's results
+## 6. What must a buyer believe?
 
-Write the figures to `outputs/notebook_results.json`, so a test can confirm the notebook and the validator
-still agree without running the notebook.
+Turn the question round and keep everything else in my main case fixed. How low a return, or how much growth, makes $338.40 fair? I
+solve for each by halving the range until the value equals the price.
 """)
 code("""
-# The figures, the check counts and the baseline (which only this notebook computes)
+def solve(value_at, low, high):
+    # value_at must rise as its input rises
+    for _ in range(100):
+        middle = (low + high) / 2
+        if value_at(middle) < market_price:
+            low = middle
+        else:
+            high = middle
+    return middle
+
+
+def value_if_return_falls_by(cut):
+    return value_per_share(future_cash, required_return - cut, net_cash, shares)
+
+
+def fixed_value_if_return_falls_by(cut):
+    return value_per_share(profit_scaled_cash, required_return - cut, reported_net_cash, reported_shares, fade)
+
+
+def low_value_if_return_falls_by(cut):
+    return value_per_share(cash_scaled_cash, required_return - cut, reported_net_cash, reported_shares, fade)
+
+
+def low_value_if_cash_grows(growth):
+    return value_per_share(cash_scaled_cash, required_return, reported_net_cash, reported_shares, [growth] * 10)
+
+
+def value_if_cash_grows(growth):
+    return value_per_share(future_cash, required_return, net_cash, shares, [growth] * 10)
+
+
+def value_if_restarted_cash_grows(growth):
+    return value_per_share(profit_scaled_cash, required_return, reported_net_cash, reported_shares, [growth] * 10)
+
+
+implied_return = required_return - solve(value_if_return_falls_by, 0, 0.065)
+implied_return_fixed = required_return - solve(fixed_value_if_return_falls_by, 0, 0.065)
+implied_return_low = required_return - solve(low_value_if_return_falls_by, 0, 0.065)
+growth_needed = solve(value_if_cash_grows, 0, 0.5)
+growth_needed_restarted = solve(value_if_restarted_cash_grows, 0, 0.5)
+growth_needed_high = solve(low_value_if_cash_grows, 0, 0.5)
+
+print(f"Return a buyer earns at the market price, on my cash forecast: {implied_return:.2%}")
+print(f"The same after both fixes: {implied_return_low:.2%} restarted from cash, {implied_return_fixed:.2%} from profit")
+print(f"Or cash must grow {growth_needed:.1%} a year for ten years after 2029")
+print(f"Restarted from 2026 results: {growth_needed_high:.1%} from cash, {growth_needed_restarted:.1%} from profit")
+print(f"Operating profit grew {history_growth:.1%} a year from 2021 to 2025, and "
+      f"{reported_2026['Operating income'] / income.loc['Operating income', '2025'] - 1:.1%} in 2026")
+""")
+md("""
+The return would be between 5.30% and 6.25%, against a safe rate of 4.5%. The growth route needs 14% to 17% a year for ten years, then
+2.5%. Apple's operating profit grew faster than that in 2026, but averaged 5.1% over the four years before. A bit of each would
+also do it.
+
+## 7. What I conclude
+
+At $338.40, a buyer needs much faster growth than my main case, a lower return than I ask for, or some of both. I would not call the
+price wrong. Buyers may see Apple as safe enough to accept less, and my profit forecast has already been too low once.
+
+**Limits**
+
+- The growth, margin and risk inputs are my judgement. The hopeful value is more than three times the cautious one.
+- 83% of the value of the business, before its net cash, comes from after 2029.
+- Restarting from the 2026 results is a scaling, not a full rebuild, and the answer depends on whether I scale by profit or cash.
+- The price is fixed at 28 September 2026.
+
+**Next**, I would rebuild 2027 to 2029 on Apple's reported 2026 statements.
+""")
+code("""
+# Save the figures the README quotes, so a test can compare them
+validator = json.loads((REPO / "outputs" / "valuation.json").read_text(encoding="utf-8"))
+assert abs(validator["valuation"]["price_per_share"] - main_value) < 1e-6
+assert abs(validator["valuation"]["implied_wacc"] - implied_return) < 1e-6
+
 notebook_results = {
-    "notebook": "notebooks/01_Guided_Model_Walkthrough.ipynb",
-    "workbook_sha256": vm.file_sha256(MODEL_PATH),
-    "checks": {
-        "accounting_identities": {"passed": identities_passed, "total": len(identity_checks)},
-        "line_items_traced": {"passed": lines_passed, "total": len(transcription_checks)},
-        "valuation_figures": {"passed": valuation_passed, "total": len(dcf_checks)},
-        "ratios": {"passed": ratios_passed, "total": len(ratio_checks)},
-    },
-    "valuation": notebook_valuation,
-    "unlevered_fcf": dict(zip(FORECAST, fcf)),
-    "notebook_only": {"baseline_no_growth_price": baseline_price},
+    "workbook_sha256": validator["workbook_sha256"],
+    "filings": {"matched": int(filed["match"].sum()), "compared": len(filed)},
+    "values_per_share": {"no_growth": no_growth_value, "cautious": case_values.loc["Cautious", "As built"], "main": main_value,
+                         "restarted_profit": restarted_value, "restarted_cash": restarted_low,
+                         "ten_more_years": faded_value, "matched_shares": matched_value,
+                         "hopeful": case_values.loc["Hopeful", "As built"],
+                         "actual_debt_mix": actual_mix_value},
+    "after_both_fixes": {"by_cash": case_values["Fixed, by cash"].to_dict(),
+                         "by_profit": case_values["Fixed, by profit"].to_dict()},
+    "value_by_beta": beta_values,
+    "implied_return": implied_return,
+    "implied_return_fixed": implied_return_fixed,
+    "implied_return_low": implied_return_low,
+    "terminal_share": terminal_share,
+    "growth_needed": growth_needed,
+    "growth_needed_restarted": growth_needed_restarted,
+    "growth_needed_high": growth_needed_high,
+    "history_growth": history_growth,
+    "growth_2026": reported_2026["Operating income"] / income.loc["Operating income", "2025"] - 1,
+    "forecast_2026": forecast_check["My forecast"].to_dict(),
+    "reported_2026": forecast_check["Apple reported"].to_dict(),
 }
-
-# Write it next to the validator's file
-NOTEBOOK_JSON = REPO / "outputs" / "notebook_results.json"
-with open(NOTEBOOK_JSON, "w", encoding="utf-8", newline="\\n") as handle:
+with open(REPO / "outputs" / "notebook_results.json", "w", encoding="utf-8", newline="\\n") as handle:
     json.dump(notebook_results, handle, indent=2)
     handle.write("\\n")
-
-print("Wrote", NOTEBOOK_JSON.relative_to(REPO).as_posix())
-print(json.dumps(notebook_results["checks"]))
-""")
-code("""
-saved = json.loads(NOTEBOOK_JSON.read_text(encoding="utf-8"))
-assert saved["workbook_sha256"] == validator["workbook_sha256"], "the notebook read a different workbook"
-for group in saved["checks"]:
-    assert saved["checks"][group] == validator["checks"][group], (group, saved["checks"][group])
-print("Saved, and the check counts equal the validator's.")
+print("Saved outputs/notebook_results.json")
 """)
 
-md("""
-### Step 7.4: What an investment committee should take from this
-
-1. **On Apple's own filings and the Base assumptions, the shares are worth about $139.50, against a market
-   price of $338.40**, 58.8% lower. Even the optimistic Bull case ($265.54) is below the market price.
-2. **The market price is a bet on a lower required return.** It works only if investors accept about
-   **5.30% a year** on these cash flows, against the 9.34% the model asks. A committee approving the stock at
-   $338.40 is in effect saying Apple's shares deserve a return only about 0.80 points above the model's 4.5%
-   risk-free rate.
-3. **The argument is about the long run, not next year.** 83% of the value comes from the years after
-   FY2029E, so the discount rate and long-run growth move the answer far more than any one year's iPhone
-   sales: half a point on both gives a range of $123.00 to $161.64.
-4. **The arithmetic is not in question.** 20 of 20 accounting identities, 56 of 56 line items, 23 of 23
-   valuation figures and 19 of 19 ratios were rebuilt outside Excel and matched. Disagreement should be about
-   the assumptions, which are all on one tab.
-
-**The decision this supports:** do not buy on the strength of this model. Anyone who holds the shares should
-be able to say why a return of about 5.3% is enough for Apple's risk.
-""")
-
-md("""
-## Limitations
-
-- **One company, one set of assumptions.** The forecast drivers (growth, margins, tax rate, beta, terminal
-  growth) are judgement calls from the filings, set on the Assumptions tab.
-- **Bear and Bull are recorded, not rebuilt.** Python reads the values Excel saved; it does not recalculate
-  the workbook, so the other scenarios cannot be re-derived here.
-- **The share price is fixed at the 28 Sep 2026 close** and is not refreshed.
-- **The tornado chart and the growth-by-margin grid** on the DCF tab use a simpler one-stage build and are not
-  checked, here or by the validator.
-
-## Next steps
-
-- Recalculate the Bear and Bull cases in Excel and record each scenario's figures, so they can be checked too.
-- Add the fiscal 2026 first-quarter statements (already in `Apple/Source_filings/`) to the historical years.
-- Compare the 9.34% WACC with market-implied measures (for example the earnings yield) to judge whether the
-  5.30% the market implies is unusual for a company of Apple's size.
-""")
-
-nb = nbf.v4.new_notebook()
-nb["cells"] = cells
-nb["metadata"] = {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-                  "language_info": {"name": "python"}}
-with open(NOTEBOOK, "w", encoding="utf-8") as handle:
-    nbf.write(nb, handle)
+notebook = nbf.v4.new_notebook()
+notebook["cells"] = cells
+notebook["metadata"] = {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                        "language_info": {"name": "python"}}
+for number, cell in enumerate(cells):
+    cell["id"] = f"cell-{number:02d}"
+nbf.write(notebook, NOTEBOOK)
 print(f"wrote {NOTEBOOK.name} with {len(cells)} cells")

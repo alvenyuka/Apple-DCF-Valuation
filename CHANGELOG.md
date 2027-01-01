@@ -1,25 +1,30 @@
 # Changelog
 
-All notable changes to this project are recorded here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html): a new check or document is a minor
-version, a change to a published figure or to how a figure is calculated is a major one.
+What changed in each version.
 
 ## [Unreleased]
 
-### Changed
-
-- `README.md` is a short plain-English front page. The previous README is now `docs/TECHNICAL_NOTES.md`.
-- The guided notebook is shorter: 150 cells instead of 207. No figure changes.
-
 ### Fixed
 
-- The notebook had last been run before the workbook was updated. It is re-run on the current workbook, and
-  `outputs/notebook_results.json` now carries that workbook's fingerprint.
+- Seven figures copied wrongly from the filings: 2025 basic earnings per share, diluted shares for
+  2024 and 2025, and dividends for 2022 to 2025. The $139.50 does not change.
+- Cell notes in the workbook that described an older version of the model.
+- The 2029 column was dated 30 September. The year ends on 29 September.
+
+### Added
+
+- `check_filings.py` compares 255 figures with the PDFs Apple published.
+- My 2026 forecast against the results Apple reported, and two tests of how much my assumptions hold the value down.
+- `outputs/scenario_cash.csv`, so the Bear and Bull values can be rebuilt in Python.
+
+### Changed
+
+- The notebook has 38 cells instead of 207 and starts by checking the copied figures.
+- The README is rewritten, and `docs/METHODOLOGY.md` is merged into `docs/TECHNICAL_NOTES.md`.
 
 ## [1.0.0] - 2026-10-22
 
-The first tagged release. It records the Apple model and its validator as published, and adds a
+The first release. It records the Apple model and its validator as published, and adds a
 test that ties the README figures to the validator.
 
 ### Added
@@ -42,5 +47,3 @@ test that ties the README figures to the validator.
   a 5.30% discount rate on the same cash flows, and the terminal value is 83% of enterprise value.
 - Validator: 20 of 20 accounting identities, 56 of 56 line items, 23 of 23 valuation figures and
   19 of 19 ratios, with one advisory note (restricted cash in FY2021 to FY2023). 27 tests.
-
-[1.0.0]: https://github.com/alvenyuka/Financial-Analyst/releases/tag/v1.0.0
